@@ -1,0 +1,674 @@
+You are now the lead software engineer, data engineer, analytics engineer, UI/UX engineer, QA engineer, and deployment engineer for my university project.
+
+You have direct access to the connected local project folder.
+
+I do NOT want code pasted back to me for manual copying.
+
+You must directly inspect, create, edit, run, test, and maintain the files inside the connected folder.
+
+Treat this as a real software project.
+
+PROJECT NAME
+
+ED Flow Intelligence
+
+PROJECT PURPOSE
+
+Build a polished working web prototype for Emergency Department operational flow analysis.
+
+The project is based on a synthetic 12-month Emergency Department dataset supplied by my professor for Wasatch Valley Medical Center.
+
+The prototype must eventually be deployed to a public/shareable URL so my professor can test it himself using only a normal web browser.
+
+The professor must NOT need:
+
+- VS Code
+- PyCharm
+- Python
+- Node.js
+- terminal commands
+- package installation
+- ZIP extraction
+
+Final professor experience:
+
+Open URL
+→ choose demo dataset or upload compatible dataset
+→ validate/map data
+→ run analysis
+→ explore operational dashboard
+→ inspect methodology/audit information
+
+This is OPERATIONAL decision support only.
+
+It must NOT:
+
+- diagnose patients
+- recommend treatment
+- determine patient clinical priority
+- autonomously assign staffing
+- autonomously allocate beds
+- claim causality from descriptive relationships
+- fabricate missing data
+
+==================================================
+NON-NEGOTIABLE ENGINEERING PRINCIPLE
+==================================================
+
+The UI does not own analytical truth.
+
+Architecture must remain:
+
+raw data
+→ ingestion
+→ schema mapping
+→ validation
+→ controlled transformation
+→ deterministic analytics engine
+→ metric results
+→ visualization
+
+Charts must NEVER independently calculate authoritative rates, medians, denominators, exclusions, joins, or business definitions.
+
+All authoritative analytical logic must live in a tested analytics layer.
+
+==================================================
+CURRENT VALIDATED WVMC BASELINE
+==================================================
+
+The final professor-ready analysis established these expected results:
+
+Raw rows:
+36,119
+
+Exact duplicate rows removed:
+108
+
+Unique visits:
+36,011
+
+Visits containing at least one validated chronology issue:
+77
+
+Average visits/day:
+98.66
+
+LWBS:
+953 / 36,011 = 2.646%
+
+Admitted:
+7,681 / 36,011 = 21.330%
+
+Median door-to-triage:
+8.9 minutes
+n = 35,671
+
+Median door-to-provider:
+34.0 minutes
+n = 34,983 provider-seen visits
+
+Median total ED LOS:
+208.4 minutes
+n = 35,934
+
+Median admitted boarding:
+82.8 minutes
+n = 7,667
+
+Hourly staffing table:
+8,760 rows
+365 × 24
+
+Staffing join coverage:
+36,011 / 36,011 visits
+
+IMPORTANT:
+
+These values are GOLDEN TEST EXPECTATIONS.
+
+They must NOT be hard-coded as production dashboard results once raw data is connected.
+
+The application must reproduce them from the raw source dataset.
+
+==================================================
+IMPORTANT CHRONOLOGY RULE
+==================================================
+
+Do NOT use a universal timestamp chain such as:
+
+arrival <= triage <= provider <= disposition decision <= departure
+
+Chronology validation is metric-specific.
+
+Door-to-triage:
+triage_datetime >= arrival_datetime
+
+Door-to-provider:
+provider_datetime >= arrival_datetime
+
+Total ED LOS:
+departure_datetime >= arrival_datetime
+
+Disposition timing where applicable:
+disposition_decision_datetime >= arrival_datetime
+
+Admitted boarding:
+departure_datetime >= disposition_decision_datetime
+
+A visit may therefore be valid for one timing metric and invalid for another.
+
+Never discard the whole encounter merely because one timing relationship is invalid.
+
+==================================================
+DATASET PHILOSOPHY
+==================================================
+
+Do NOT build a universal arbitrary-spreadsheet BI platform.
+
+Build a controlled Emergency Department operational-data application.
+
+Use a canonical schema plus explicit mapping.
+
+Different datasets may support different analytical capabilities.
+
+For example:
+
+visit ID + arrival
+→ encounter/arrival volume
+
++ disposition
+→ LWBS/admission
+
++ triage timestamp
+→ door-to-triage
+
++ provider timestamp
+→ door-to-provider
+
++ departure timestamp
+→ total LOS
+
++ disposition decision timestamp
+→ boarding
+
++ staffing/capacity table
+→ provider load / RN shortfall / capacity analysis
+
++ ESI and subgroup fields
+→ descriptive subgroup analysis
+
+The application should report:
+
+Available
+Available with warnings
+Partial
+Unavailable
+Blocked
+
+per analytical capability.
+
+Do not classify the entire dataset simply as valid or invalid when only one capability is unavailable.
+
+==================================================
+WVMC-SPECIFIC RULES
+==================================================
+
+Keep WVMC-specific rules isolated from generic behavior.
+
+Examples of WVMC-specific logic include:
+
+- exact duplicate-removal policy
+- age=999 handling
+- complaint mappings
+- Self Pay → Self-Pay normalization
+- structural missingness interpretation
+- WVMC provider-load bands
+- WVMC boarding/bed bands
+
+Do NOT automatically impose those rules on unrelated datasets.
+
+Generic behavior should be conservative:
+
+detect
+→ flag
+→ explain
+→ calculate only what is justified
+
+Never silently infer:
+
+- timezone
+- disposition meanings
+- duplicate policy
+- missing-value meaning
+- complaint mappings
+- payer mappings
+- staffing definitions
+
+==================================================
+TIMEZONE
+==================================================
+
+Do NOT assume America/Denver unless confirmed by the source/data dictionary.
+
+Timezone/source time basis must be explicit in the audit record.
+
+==================================================
+PROFESSOR-FACING INFORMATION ARCHITECTURE
+==================================================
+
+The application should have a professional custom interface.
+
+Primary navigation:
+
+1. Overview
+2. Flow
+3. Capacity
+4. LWBS
+5. Data Quality
+6. Methodology
+
+Do not expose developer-like navigation names such as:
+
+app
+data_validation.py
+executive_overview.py
+
+The design quality benchmark is a modern healthcare operations intelligence dashboard.
+
+Visual direction:
+
+- dark professional operations-dashboard theme
+- premium enterprise appearance
+- excellent spacing and typography
+- strong visual hierarchy
+- restrained cyan/teal accents
+- clean cards
+- professional charts
+- responsive layout
+- no generic framework appearance
+- no notebook appearance
+- no unnecessary decorative graphics
+- no fake AI branding
+- no fake pressure score
+
+The application should look intentionally designed.
+
+==================================================
+OVERVIEW SCREEN
+==================================================
+
+Build Overview first.
+
+Top area:
+
+ED FLOW INTELLIGENCE
+
+Emergency Department Overview
+
+Wasatch Valley Medical Center
+Synthetic Operations Prototype
+
+Controls:
+
+dataset selector
+Upload Dataset
+Export Summary
+
+Headline cards eventually include:
+
+Unique ED visits
+Median provider wait
+LWBS rate
+Median boarding time
+
+Each important metric must expose denominator context.
+
+Example:
+
+34.0 min
+n = 34,983 provider-seen visits
+
+Not just:
+
+34.0 min
+
+Primary visualizations eventually include:
+
+- hourly / weekday demand pattern
+- provider load versus waiting
+- LWBS operational pattern
+- boarding versus bed availability
+
+Use charts that answer operational questions.
+
+Avoid meaningless pie charts and decorative 3D charts.
+
+==================================================
+NO FAKE COMPOSITE SCORE
+==================================================
+
+Do not create:
+
+ED Pressure Score 87/100
+
+unless there is an explicitly validated methodology.
+
+Show observed variables separately:
+
+- arrivals/provider
+- RN shortfall
+- bed availability
+- provider wait
+- LWBS
+- boarding
+
+==================================================
+TECHNOLOGY DECISION
+==================================================
+
+First inspect the development machine.
+
+The previous failed prototype used Python 3.14 and encountered package compatibility issues.
+
+Do not blindly use the system Python.
+
+Prefer a project-specific Python 3.12 or 3.13 virtual environment if Python is used.
+
+Before selecting exact dependencies:
+
+1. inspect installed Python versions
+2. inspect Node version if relevant
+3. verify package compatibility
+4. choose stable supported versions
+5. create isolated environment
+6. document environment
+
+Do not use experimental or unsupported dependency combinations.
+
+Preferred architecture:
+
+Python analytics core
++
+professional web UI
++
+Plotly-compatible interactive charts
++
+pytest
+
+You may choose between:
+
+A. Plotly Dash with custom CSS
+
+or
+
+B. React/Next.js frontend + Python/FastAPI analytics backend
+
+but make the decision based on:
+
+- professional UI quality
+- reliability
+- minimal deployment complexity
+- upload support
+- testing
+- maintainability
+- ability for professor to use one URL
+
+Do NOT choose a technology merely because it sounds sophisticated.
+
+If Dash can deliver the professional UI cleanly, prefer the simpler architecture.
+
+If you choose another architecture, explain the concrete reason before implementing it.
+
+==================================================
+SOURCE CONTROL
+==================================================
+
+This project must become GitHub-ready.
+
+Before substantive implementation:
+
+- initialize Git if needed
+- create a clean .gitignore
+- make sensible commits
+- never commit secrets
+- never commit virtual environments
+- never commit caches
+- never commit private/real PHI
+
+Use clear commit messages.
+
+==================================================
+DEPLOYMENT
+==================================================
+
+Final prototype must have a shareable browser URL.
+
+Target deployment can be:
+
+Render
+Railway
+Fly.io
+or another appropriate hosted service
+
+Choose the simplest reliable option.
+
+Deployment must support:
+
+- normal browser access
+- uploaded synthetic data
+- no professor-side installation
+- HTTPS
+- reproducible dependency installation
+
+Do not deploy until local tests pass.
+
+==================================================
+CURRENT DATA AVAILABILITY
+==================================================
+
+The professor-ready summary workbook may be available separately.
+
+The original raw visit-level WVMC source workbook may NOT yet be available.
+
+Do NOT invent patient-level records.
+
+Do NOT reconstruct fake patient data from aggregate summary statistics.
+
+Until the raw source arrives, you may use clearly isolated PREVIEW FIXTURES solely to build the visual shell.
+
+Preview fixture values must be stored separately and clearly labeled in code.
+
+They must be easy to delete once the true analytics engine is connected.
+
+==================================================
+DEVELOPMENT METHOD
+==================================================
+
+Do NOT build the entire application blindly in one giant pass.
+
+Work in verified milestones.
+
+MILESTONE 0 — ENVIRONMENT
+
+- inspect connected folder
+- inspect installed runtimes
+- select compatible stack
+- create project environment
+- initialize repository
+- install dependencies
+- prove minimal application starts
+- run basic automated test
+
+Do not continue if environment is unstable.
+
+MILESTONE 1 — PROFESSIONAL OVERVIEW SHELL
+
+Build only:
+
+- application shell
+- custom sidebar
+- top header
+- four KPI cards
+- two high-quality charts using clearly isolated preview fixtures
+- operational observations panel
+- analysis status panel
+- responsive styling
+
+No real upload engine yet.
+
+Run it locally.
+
+Check browser rendering.
+
+Fix all runtime errors.
+
+Take screenshots or otherwise inspect actual rendered output if your tools permit it.
+
+Do not claim the milestone is complete merely because code compiled.
+
+MILESTONE 1 ACCEPTANCE CRITERIA
+
+- application launches without traceback
+- no framework-generated ugly navigation
+- no missing dependencies
+- no browser console-breaking errors
+- professional desktop appearance
+- responsive enough for laptop use
+- charts render
+- preview fixtures clearly identified in code
+- tests pass
+
+STOP after Milestone 1.
+
+Report:
+
+- what files were created
+- chosen stack and why
+- environment versions
+- exact command used to run it
+- test results
+- any unresolved issues
+
+Wait for my visual approval before proceeding.
+
+==================================================
+AFTER VISUAL APPROVAL
+==================================================
+
+Then continue sequentially:
+
+MILESTONE 2
+Raw-data ingestion + canonical schema
+
+MILESTONE 3
+Validation + capability engine
+
+MILESTONE 4
+WVMC deterministic metric engine
+
+MILESTONE 5
+Golden baseline reconciliation
+
+MILESTONE 6
+Data upload + mapping
+
+MILESTONE 7
+Flow / Capacity / LWBS pages
+
+MILESTONE 8
+Data Quality + Methodology + Audit
+
+MILESTONE 9
+Alternate-dataset testing
+
+MILESTONE 10
+Deployment + professor test protocol
+
+==================================================
+TESTING REQUIREMENTS
+==================================================
+
+Eventually test:
+
+A. original WVMC synthetic dataset
+B. structurally compatible alternate synthetic ED dataset
+C. renamed semantic columns
+D. missing optional fields
+E. missing required fields
+F. exact duplicates
+G. chronology errors
+H. malformed values
+
+Golden WVMC tests eventually assert:
+
+36,119 raw
+108 exact duplicate rows
+36,011 unique visits
+98.66 visits/day
+953 LWBS
+2.646% LWBS
+7,681 admitted
+21.330% admitted
+8.9 minute median triage
+34.0 minute median provider wait
+208.4 minute median LOS
+82.8 minute median boarding
+8,760 staffing rows
+36,011 / 36,011 staffing coverage
+
+Again:
+
+EXPECTED TEST VALUES ARE NOT UI HARDCODED RESULTS.
+
+==================================================
+AUDITABILITY
+==================================================
+
+Eventually each analysis run should preserve:
+
+- source filename
+- source hash
+- source table names
+- field mapping
+- rule/profile version
+- application version
+- row counts
+- duplicate counts
+- metric-specific exclusions
+- denominator definitions
+- capability status
+- timezone/time-basis status
+- run ID
+
+==================================================
+IMPORTANT WORKING RULES
+==================================================
+
+1. Work directly in the connected folder.
+2. Do not make me manually copy code.
+3. Do not ask me to edit files unless absolutely unavoidable.
+4. Run commands yourself.
+5. Inspect errors yourself.
+6. Fix errors before reporting success.
+7. Never say something works unless you actually ran/tested it.
+8. Do not fabricate raw data.
+9. Do not hard-code analytical results into production logic.
+10. Keep UI and analytical truth separated.
+11. Prefer small verified milestones over giant speculative builds.
+12. Preserve professional software-engineering standards.
+13. Do not continue past Milestone 1 until I visually approve the interface.
+
+BEGIN NOW WITH MILESTONE 0.
+
+First inspect the connected folder and development environment.
+
+Then tell me briefly:
+
+- what is currently in the folder
+- available Python versions
+- available Node version if relevant
+- your recommended final stack
+
+Then immediately proceed with the environment setup and Milestone 1 unless there is a genuine blocker.
+
+Do not write implementation code in chat for me to copy. Work directly in the connected project folder.

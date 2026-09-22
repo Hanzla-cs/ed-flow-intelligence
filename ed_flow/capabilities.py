@@ -75,6 +75,8 @@ def validation_report(source, mappings):
             unresolved.append(f'{table.name}: role and suggested field semantics not confirmed.')
         if mapping.time_basis.status != 'confirmed':
             unresolved.append(f'{table.name}: source time basis unresolved; timestamps remain unchanged.')
+        if 'disposition' in dict(mapping.fields) and not any(c.field == 'disposition' and c.confirmed for c in mapping.categories):
+            unresolved.append(f'{table.name}: disposition categories have no confirmed value mapping.')
         for suggestion in suggest_fields(table, mapping.role):
             if suggestion.status in ('ambiguous','unmapped'):
                 unresolved.append(f'{table.name}, column {suggestion.column_index + 1}: {suggestion.status}; source column retained.')

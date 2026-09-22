@@ -1,10 +1,20 @@
-"""Milestone 1: preview-only interface. No raw-data ingestion or analytics yet."""
+"""Approved Overview preview plus Milestone 2 source inspection. No ED metrics."""
+import secrets
 from dash import Dash, dcc, html
 from ed_flow.charts import demand_figure, load_figure
 from ed_flow.preview_fixtures import KPI_REFERENCES
+from ed_flow.input_ui import input_layout, owner_id, register_callbacks
 
 app = Dash(__name__, title='ED Flow Intelligence | Overview', update_title=None)
 server = app.server
+server.secret_key = secrets.token_hex(32)
+server.config.update(MAX_CONTENT_LENGTH=29 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
+                     SESSION_COOKIE_SAMESITE='Strict')
+
+
+@server.before_request
+def establish_input_session():
+    owner_id()
 
 
 def badge(text, kind=''):
@@ -26,24 +36,24 @@ def chart_header(index, title, subtitle):
 
 graph_config = dict(displayModeBar=False, responsive=True, scrollZoom=False)
 app.layout = html.Div([
-    html.A('Skip to overview', href='#main-content', className='skip-link'),
+    html.A('Skip to content', id='skip-content', href='#main-content', className='skip-link'),
     html.Aside([
         html.Div([html.Div('∿', className='brand-mark'), html.Div([html.Strong('ED FLOW'), html.Span('INTELLIGENCE')])], className='brand'),
         html.Div('OPERATIONS WORKSPACE', className='nav-caption'),
         html.Nav([
-            html.A([html.Span('▦', className='nav-icon'), 'Overview', html.Span('01', className='nav-number')], href='#main-content', className='nav-item active', **{'aria-current':'page'}),
-            *[html.Button([html.Span(icon, className='nav-icon'), label, html.Span('Soon', className='soon')], disabled=True, className='nav-item', title=f'{label} will be available in a later milestone') for icon, label in [('⇄','Flow'), ('▤','Capacity'), ('↗','LWBS'), ('◇','Data Quality'), ('≡','Methodology')]],
+            html.A([html.Span('▦', className='nav-icon'), 'Overview', html.Span('01', className='nav-number')], id='overview-nav', href='#main-content', className='nav-item active', **{'aria-current':'page'}),
+            *[html.Button([html.Span(icon, className='nav-icon'), label, html.Span('Input' if label == 'Data Quality' else 'Soon', className='soon')], id='data-nav' if label == 'Data Quality' else 'nav-'+label.lower(), disabled=label != 'Data Quality', className='nav-item', title='Inspect source data' if label == 'Data Quality' else f'{label} will be available in a later milestone') for icon, label in [('⇄','Flow'), ('▤','Capacity'), ('↗','LWBS'), ('◇','Data Quality'), ('≡','Methodology')]],
         ], **{'aria-label':'Primary navigation'}),
         html.Div([html.Div([html.Span(className='dot cyan'), 'DESIGN PREVIEW'], className='sidebar-status'), html.P('Built for operational clarity.'), html.Small('Synthetic data only.\nNo clinical decision support.')], className='sidebar-bottom'),
         html.Div([html.Span('W', className='facility-avatar'), html.Div([html.Strong('Wasatch Valley'), html.Small('Medical Center')])], className='facility'),
     ], className='sidebar'),
     html.Div([
-        html.Header([html.Div([html.Span('Workspace'), html.Span('/', className='slash'), html.Strong('Overview')]), html.Div([html.Span(className='dot cyan'), 'Synthetic Operations Prototype', html.Span('WV', className='avatar')], className='topbar-right')], className='topbar'),
+        html.Header([html.Div([html.Span('Workspace'), html.Span('/', className='slash'), html.Strong('Overview', id='nav-location')]), html.Div([html.Span(className='dot cyan'), 'Synthetic Operations Prototype', html.Span('WV', className='avatar')], className='topbar-right')], className='topbar'),
         html.Main([
             html.Div([html.Div([html.P('ED FLOW INTELLIGENCE', className='eyebrow'), html.H1('Emergency Department Overview'), html.P('Wasatch Valley Medical Center', className='subtitle')]), html.Div([badge('12-month reference'), badge('Preview mode', 'amber')], className='heading-badges')], className='page-heading'),
             html.Div([
                 html.Div([html.Label('DATASET', htmlFor='dataset'), html.Select([html.Option('WVMC · Reference preview', value='preview')], id='dataset', **{'aria-label':'Dataset'})], className='dataset-control'),
-                html.Div([html.Button('↑  Upload Dataset', disabled=True, title='Available after ingestion and mapping are implemented'), html.Button('↓  Export Summary', disabled=True, className='primary-button', title='Export will be enabled for computed analysis results')], className='actions'),
+                html.Div([html.Button('↑  Upload Dataset', id='open-data', title='Inspect a synthetic XLSX or CSV source'), html.Button('↓  Export Summary', disabled=True, className='primary-button', title='Export will be enabled for computed analysis results')], className='actions'),
             ], className='toolbar'),
             html.Div([html.Span('i', className='info-icon'), html.Div([html.Strong('Visual preview — no analysis has been run. '), 'Cards show supplied baseline references; charts show illustrative patterns, not WVMC findings.'])], className='preview-notice', role='status'),
             html.Div([metric(item) for item in KPI_REFERENCES], className='metrics-grid'),
@@ -79,8 +89,10 @@ app.layout = html.Div([
             ], className='bottom-grid'),
             html.Footer([html.Span('Operational decision support only · Synthetic university project'), html.Span('ED Flow Intelligence / Preview 0.1')]),
         ], id='main-content'),
+        input_layout(),
     ], className='workspace'),
 ], className='app-shell')
+register_callbacks(app)
 
 if __name__ == '__main__':
     from waitress import serve

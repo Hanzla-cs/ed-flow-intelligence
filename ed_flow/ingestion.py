@@ -109,7 +109,11 @@ def _xlsx(content):
             if len(workbook.sheetnames) > MAX_SHEETS:
                 raise IngestionError('Workbook exceeds the 32-sheet limit.')
             tables, total = [], 0
-            for sheet in workbook.worksheets:
+            for name in workbook.sheetnames:
+                sheet = workbook[name]
+                if not hasattr(sheet, 'iter_rows'):
+                    tables.append(SourceTable(name, (), (), ('Non-tabular chart sheet; no source table or role inferred.',)))
+                    continue
                 if (sheet.max_column or 0) > MAX_COLUMNS or (sheet.max_row or 0) > MAX_CELLS:
                     raise IngestionError(f'{sheet.title}: worksheet dimensions exceed the input limits.')
                 # Ignore potentially incorrect producer dimension metadata when reading actual cells.
@@ -137,8 +141,6 @@ def _xlsx(content):
                 if sheet.sheet_state != 'visible':
                     notes.append('This sheet is hidden in the source workbook; it is included in inspection.')
                 tables.append(_table(sheet.title, records, tuple(notes)))
-            if len(tables) != len(workbook.sheetnames):
-                raise IngestionError('Workbook includes non-worksheet sheets. Provide a workbook containing data worksheets only.')
             return tuple(tables)
         finally:
             workbook.close()

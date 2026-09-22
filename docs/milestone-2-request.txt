@@ -1,0 +1,411 @@
+Milestone 1 is visually approved.
+
+LOCK THE CURRENT VISUAL DESIGN.
+
+Do not redesign the Overview page, theme, sidebar, typography, KPI-card style, or overall visual hierarchy unless a technical requirement forces a small change.
+
+Proceed ONLY with MILESTONE 2:
+
+RAW-DATA INGESTION + CANONICAL SCHEMA
+
+Do not proceed to WVMC metric calculations yet.
+
+==================================================
+MILESTONE 2 OBJECTIVE
+==================================================
+
+Build the trustworthy input layer that sits before analytics.
+
+Required flow:
+
+source file
+→ immutable ingestion
+→ table/sheet inspection
+→ canonical schema mapping
+→ field-semantic confirmation
+→ analytical capability detection
+→ validation summary
+
+The UI must not calculate authoritative metrics.
+
+==================================================
+1. FILE INGESTION
+==================================================
+
+Support initially:
+
+- .xlsx
+- .csv
+
+For Excel:
+
+- enumerate all sheets
+- preserve sheet names
+- inspect row/column counts
+- do not assume the first sheet is ED visits
+- do not mutate the uploaded workbook
+
+For CSV:
+
+- load one source table
+- preserve original column names
+
+Create source metadata including:
+
+- original filename
+- file type
+- file size
+- SHA-256 hash
+- detected sheet/table names
+- row count per table
+- column count per table
+- ingestion timestamp/run context
+
+Do not permanently store uploads in V1 unless necessary for the running session.
+
+==================================================
+2. RAW DATA IMMUTABILITY
+==================================================
+
+The original dataframe/table representation must remain untouched.
+
+Any normalized or analytical representation must be a derived copy.
+
+Architect this explicitly.
+
+Use concepts similar to:
+
+RawSource
+SourceTable
+CanonicalMapping
+ValidationReport
+CapabilityReport
+
+Do not overengineer with a generic enterprise framework.
+
+Use simple tested Python data structures/dataclasses where appropriate.
+
+==================================================
+3. CANONICAL ED VISIT SCHEMA
+==================================================
+
+Create a canonical schema capable of representing these fields:
+
+visit_id
+arrival_datetime
+triage_datetime
+provider_datetime
+disposition_decision_datetime
+departure_datetime
+disposition
+esi
+age
+preferred_language
+interpreter_needed
+payer
+chief_complaint
+satisfaction_score
+return_within_72h
+
+Do NOT require all of these fields.
+
+Each field needs metadata such as:
+
+- canonical name
+- logical type
+- description
+- required-for capabilities
+- known safe aliases where appropriate
+
+==================================================
+4. CANONICAL HOURLY CAPACITY SCHEMA
+==================================================
+
+Support:
+
+hour_start
+providers_on_duty
+rn_scheduled
+rn_actual
+inpatient_beds_available
+
+Again, not every field must exist.
+
+==================================================
+5. TABLE ROLE DETECTION
+==================================================
+
+The application may suggest that a table appears to be:
+
+- ED visits
+- hourly staffing/capacity
+- unknown
+
+But it must NOT silently assert semantic meaning from weak evidence.
+
+If ambiguous, require confirmation later.
+
+Do not use an LLM for table-role or column mapping in this milestone.
+
+Use deterministic rules and explicit aliases.
+
+==================================================
+6. COLUMN MAPPING
+==================================================
+
+Implement controlled mapping.
+
+Allowed:
+
+- exact canonical-name match
+- explicitly defined known alias
+- deterministic case/spacing normalization for matching
+
+Do not use unrestricted fuzzy semantic matching.
+
+Classify mapping suggestions as:
+
+- exact
+- known alias
+- unmapped
+- ambiguous
+
+Never silently map an ambiguous field.
+
+Preserve unmapped source columns.
+
+Do not discard them.
+
+==================================================
+7. DISPOSITION VALUES
+==================================================
+
+Do not infer that arbitrary source values mean:
+
+LWBS
+Admitted
+Discharged
+Transferred
+AMA
+
+Build the structure for categorical value mapping, but do not invent mappings.
+
+If a supplied WVMC raw dataset later provides known disposition values, those will be mapped explicitly.
+
+==================================================
+8. TIMEZONE
+==================================================
+
+Do not infer timezone from hospital name or geography.
+
+Capture:
+
+- source timezone status
+- confirmed / unresolved
+- source-local time assumption if explicitly documented
+
+Do not convert timestamps while timezone is unresolved.
+
+==================================================
+9. CAPABILITY ENGINE
+==================================================
+
+Implement field-presence-based capability detection.
+
+At minimum support:
+
+Encounter count
+Unique-visit count
+Arrival patterns
+LWBS
+Admission rate
+Door-to-triage
+Door-to-provider
+Total ED LOS
+Provider load
+RN shortfall
+Boarding duration
+Boarding by bed availability
+Subgroup volume
+Subgroup provider wait
+Subgroup LWBS
+Complaint mix
+
+Important distinction:
+
+Encounter/row count does NOT require a valid arrival timestamp.
+
+Time-indexed arrival analysis DOES require a valid arrival timestamp.
+
+Unique-visit count requires a confirmed encounter identifier.
+
+A dataset can support some capabilities and not others.
+
+Capability statuses:
+
+Available
+Available with warnings
+Partial
+Unavailable
+Blocked
+
+For Milestone 2, statuses should primarily reflect structural field/table availability and unresolved semantic mapping.
+
+Do not calculate the actual WVMC metrics yet.
+
+==================================================
+10. DATA & VALIDATION UI
+==================================================
+
+Activate the Data input workflow while preserving the approved visual system.
+
+Do not redesign the application.
+
+Create a professional upload/inspection experience where the user can see:
+
+- uploaded filename
+- detected sheets/tables
+- row counts
+- column counts
+- source hash shortened for display
+- suggested table roles
+- detected source columns
+- suggested canonical mappings
+- unmapped fields
+- analytical capabilities currently structurally available/unavailable
+
+Do not build a giant spreadsheet editor.
+
+Keep this clean and professor-friendly.
+
+If no uploaded dataset exists, show a polished empty state.
+
+If raw WVMC data is still unavailable, do not fabricate it.
+
+==================================================
+11. TEST FIXTURES
+==================================================
+
+You MAY create tiny synthetic test fixtures solely for automated testing.
+
+They must:
+
+- contain only a handful of fictional rows
+- exist under tests/fixtures
+- never be presented as WVMC data
+- never be used to populate professor-facing analytical findings
+
+Create tests for at least:
+
+A. XLSX with visit + staffing sheets
+B. CSV visit table
+C. renamed-but-known aliases
+D. missing optional columns
+E. unknown columns preserved
+F. ambiguous/unmapped columns
+G. file hashing reproducibility
+
+==================================================
+12. NON-GOALS FOR MILESTONE 2
+==================================================
+
+Do NOT yet implement:
+
+- WVMC golden metrics
+- duplicate removal
+- chronology exclusions
+- provider-load calculations
+- boarding calculations
+- real dashboard analytics
+- fairness analysis
+- export
+- deployment
+- AI explanations
+- forecasts
+
+Those belong to later milestones.
+
+==================================================
+13. ENVIRONMENT DISCIPLINE
+==================================================
+
+Continue using the existing working Python 3.12.8 virtual environment.
+
+Do not upgrade dependencies casually.
+
+Keep:
+
+Dash 3.4.0
+Plotly 6.9.0
+Waitress 3.0.2
+pytest 8.4.2
+
+Add only dependencies actually required for xlsx/csv ingestion.
+
+Before adding any dependency:
+
+- verify Python 3.12 support
+- pin a stable compatible version
+- rerun all tests
+
+==================================================
+14. GIT DISCIPLINE
+==================================================
+
+Create a new branch for Milestone 2 before changing implementation files.
+
+Use a clear branch such as:
+
+feat/data-ingestion-schema
+
+Make logical commits.
+
+Do not commit:
+
+.venv
+cache files
+uploaded user datasets
+temporary files
+secrets
+
+==================================================
+15. ACCEPTANCE CRITERIA
+==================================================
+
+Milestone 2 is complete only when:
+
+1. XLSX upload works.
+2. CSV upload works.
+3. Excel sheet discovery works.
+4. Source file remains immutable.
+5. SHA-256 source hash is generated.
+6. Canonical field registry exists.
+7. Known aliases map deterministically.
+8. Ambiguous/unmapped fields remain unresolved.
+9. Capability detection works independently by capability.
+10. Unknown source columns are preserved.
+11. Timezone is not guessed.
+12. UI displays source inspection cleanly.
+13. Current approved Overview styling remains intact.
+14. All previous tests still pass.
+15. New Milestone 2 tests pass.
+16. Application runs in the browser with no traceback.
+17. Browser console contains no breaking errors.
+
+STOP after Milestone 2.
+
+Do not begin Milestone 3 automatically.
+
+Report:
+
+- branch name
+- files changed/created
+- dependencies added
+- canonical fields implemented
+- supported mappings
+- capability detection behavior
+- exact automated test results
+- screenshots or browser inspection findings
+- unresolved issues
+
+Then wait for approval.

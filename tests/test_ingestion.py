@@ -124,3 +124,19 @@ def test_native_excel_datetime_and_hidden_sheet_preserved():
     source = ingest(data.getvalue(),'x.xlsx')
     assert source.tables[0].rows[0][1] == value
     assert any('hidden' in w for w in source.tables[1].warnings)
+
+
+def test_chart_sheet_name_is_enumerated_without_inventing_a_table():
+    from openpyxl.chart import BarChart, Reference
+    book = Workbook()
+    book.active.append(['value'])
+    book.active.append([1])
+    chart = BarChart()
+    chart.add_data(Reference(book.active,min_col=1,min_row=1,max_row=2),titles_from_data=True)
+    book.create_chartsheet('Source chart').add_chart(chart)
+    stream = BytesIO()
+    book.save(stream)
+    source = ingest(stream.getvalue(),'with_chart.xlsx')
+    assert [t.name for t in source.tables] == ['Sheet','Source chart']
+    assert source.tables[1].row_count == source.tables[1].column_count == 0
+    assert suggest_role(source.tables[1]).role == 'unknown'

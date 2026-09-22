@@ -1,0 +1,45 @@
+/* Milestone 2 additions only. Approved dashboard.css remains unchanged. */
+#data-workspace { padding-bottom: 32px; }
+.input-notice { display: block; margin-top: 24px; }
+.input-dropzone { padding: 30px 24px; border: 1px dashed #496777; background: #132631; border-radius: 9px; cursor: pointer; color: #cbe6e6; text-align: center; }
+.input-dropzone small { display: block; color: var(--muted); font-size: 11px; margin-top: 10px; }
+.input-dropzone:hover { border-color: var(--teal); }
+.retention-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 12px 0 20px; }
+.retention-row p { color: var(--muted); font-size: 11px; line-height: 1.7; }
+.retention-row button { flex-shrink: 0; }
+#upload-message, #confirmation-message { font-size: 12px; line-height: 1.7; color: #9bdbc9; margin: 12px 0; }
+.input-error { color: #edbc95; padding: 14px; background: #302b24; border: 1px solid #675537; border-radius: 6px; }
+.input-empty { text-align: center; padding: 55px 20px; }
+.empty-symbol { font-size: 28px; color: var(--teal); margin-bottom: 20px; }
+.input-empty p, .input-section p { color: var(--muted); font-size: 12px; line-height: 1.7; }
+.input-section { margin: 20px 0; padding: 24px; overflow: visible; }
+.input-section h2 { font-size: 16px; margin-bottom: 16px; }
+.input-section h3 { font-size: 13px; margin: 20px 0 12px; }
+.input-title-row { display: flex; align-items: baseline; gap: 20px; justify-content: space-between; }
+.input-title-row h2 { overflow-wrap: anywhere; }
+.source-metadata { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 18px; margin: 20px 0; }
+.source-metadata dt { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #8fa8b9; margin-bottom: 8px; }
+.source-metadata dd { margin: 0; color: #d1ddec; font-size: 12px; overflow-wrap: anywhere; }
+.input-section details { margin: 16px 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.input-section summary { cursor: pointer; }
+.table-scroll { overflow-x: auto; margin: 16px 0; border: 1px solid var(--border); border-radius: 7px; }
+.inspection-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.inspection-table th { text-align: left; padding: 13px 14px; color: #b7c8da; font-size: 10px; font-weight: 600; background: #192638; }
+.inspection-table td { padding: 13px 14px; border-top: 1px solid var(--border); color: #bac9da; line-height: 1.65; vertical-align: top; overflow-wrap: anywhere; max-width: 400px; min-width: 90px; }
+.inspection-table .badge { font-size: 10px; }
+.input-section label { display: block; font-size: 12px; color: #c6d3e5; margin: 18px 0 10px; }
+#time-description { display: block; width: 100%; padding: 12px; border: 1px solid #3d5267; border-radius: 6px; margin: 12px 0; background: #152133; color: #dae7f3; font-size: 12px; }
+#semantic-confirmation label { line-height: 1.8; }
+#semantic-confirmation input { accent-color: #57d5c3; }
+.input-primary { background: #19504e; border-color: #3f9286; color: #d1eee5; margin: 8px 0; cursor: pointer; }
+.input-status-available, .input-status-exact { border-color: #36716a; color: #8cddc9; background: #173833; }
+.input-status-available-with-warnings, .input-status-partial, .input-status-known-alias { border-color: #655a3c; color: #e4c58c; background: #302b24; }
+.input-status-blocked, .input-status-ambiguous { border-color: #735543; color: #edbc95; background: #332924; }
+#validation-summary ul { padding-left: 20px; color: var(--muted); font-size: 12px; line-height: 1.9; }
+/* Scope Dash dropdown styling to the new input workflow. */
+#data-workspace .Select-control, #data-workspace .Select-menu-outer { background: #182639; border-color: #3d5267; color: #d9e5f4; }
+#data-workspace .Select-value-label, #data-workspace .Select-input > input { color: #d9e5f4 !important; }
+#data-workspace .Select-placeholder { color: #96a6bd; }
+#data-workspace .VirtualizedSelectFocusedOption { background: #234347; }
+@media(max-width:900px) { .source-metadata { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) { .input-section { padding: 16px; } .retention-row { align-items: flex-start; flex-direction: column; gap: 6px; } .input-title-row { flex-direction: column; gap: 0; } #data-workspace .page-heading { align-items: flex-start; flex-direction: column; } }

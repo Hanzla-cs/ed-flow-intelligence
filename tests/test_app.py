@@ -20,7 +20,9 @@ def test_local_stylesheet_and_dependency_manifest_are_served():
     css = client.get('/assets/dashboard.css')
     assert css.status_code == 200
     assert css.mimetype == 'text/css'
-    assert client.get('/_dash-dependencies').get_json() == []
+    dependencies = client.get('/_dash-dependencies').get_json()
+    assert dependencies
+    assert all('demand-chart.figure' not in d['output'] and 'load-chart.figure' not in d['output'] for d in dependencies)
 
 
 def test_unimplemented_actions_are_disabled():
@@ -35,5 +37,8 @@ def test_unimplemented_actions_are_disabled():
 
     layout = app.server.test_client().get('/_dash-layout').get_json()
     buttons = [node for node in walk(layout) if node.get('type') == 'Button']
-    assert len(buttons) == 7
-    assert all(node['props']['disabled'] for node in buttons)
+    # Milestone 2 intentionally activates input; analytical actions stay disabled.
+    disabled = [node for node in buttons if node['props'].get('disabled')]
+    assert len(disabled) == 5
+    enabled_ids = {node['props'].get('id') for node in buttons if not node['props'].get('disabled')}
+    assert {'open-data','data-nav','confirm-mapping','clear-source'}.issubset(enabled_ids)

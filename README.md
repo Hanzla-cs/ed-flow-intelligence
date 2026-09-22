@@ -1,8 +1,10 @@
 # ED Flow Intelligence
 
 Emergency Department operations prototype for Wasatch Valley Medical Center.
-**Milestone 1: visual preview; awaiting user approval.** This is not a completed
-analytics application. No raw workbook is present and no analysis has run.
+**Milestone 2: raw ingestion and canonical schema; awaiting approval.**
+Milestone 1 was visually approved and its design is locked. The Overview remains
+a reference preview. Uploads can now be inspected, but no ED analytics run.
+No original WVMC raw workbook has been supplied.
 
 ## Local preview
 
@@ -37,6 +39,9 @@ Dash keeps the Python analytics and custom web UI in a single service,
 avoiding a separate frontend build/deployment. Plotly provides interactive
 hover details. Waitress serves the local app with debug/reloader disabled.
 No external fonts, CDN assets, accounts, or network service are needed by the UI.
+Milestone 2 adds openpyxl 3.1.5, defusedxml 0.7.1, and the transitive
+et_xmlfile 2.0.0 dependency. CSV uses the Python standard library. Existing
+dependencies were not upgraded. See [input-layer documentation](docs/input-layer.md).
 
 ## Files
 
@@ -51,6 +56,18 @@ No external fonts, CDN assets, accounts, or network service are needed by the UI
 - `docs/architecture.md`: analytical boundaries and milestone roadmap.
 - `docs/verification.md`: checks performed and current limitations.
 - `docs/project-request.txt`: original supplied project requirements.
+- `ed_flow/ingestion.py`: immutable bytes/tables, XLSX/CSV readers, provenance.
+- `ed_flow/schema.py`: all 15 ED visit and 5 hourly capacity fields and aliases.
+- `ed_flow/mapping.py`: deterministic suggestions, semantic confirmations, derived copies.
+- `ed_flow/capabilities.py`: 16 independent structural capability statuses and input reports.
+- `ed_flow/session_store.py`: bounded, expiring server-memory input sessions.
+- `ed_flow/input_ui.py` and `assets/input.css`: input inspection workflow and scoped styling.
+- `tests/test_ingestion.py`, `tests/test_capabilities.py`, `tests/test_sessions.py`,
+  `tests/test_upload_workflow.py`: Milestone 2 automated checks.
+- `tests/fixtures/`: tiny fictional fixtures for tests only; never Overview data.
+- `docs/input-layer.md`: formats, semantic rules, limits and readiness definitions.
+- `docs/milestone-2.md`: change inventory and verification record.
+- `docs/milestone-2-request.txt`: supplied Milestone 2 requirements.
 
 ## Preview contract
 
@@ -59,13 +76,32 @@ results. Their denominators are visible. Both chart series are **illustrative
 aggregate fixtures**, not patient-level records or reconstructed WVMC data.
 Do not use these patterns for operational conclusions.
 
-Upload, export, and future sections are visibly disabled. Only one preview
-dataset option exists. No clinical recommendations, staffing assignments,
-composite scores, or causal conclusions are produced.
+Upload Dataset and Data Quality now open the input inspection screen. Export
+and future analytical sections remain disabled. Only one Overview preview
+dataset option exists; uploaded data never replaces its reference fixtures.
+No clinical recommendations, staffing assignments, composite scores, or causal
+conclusions are produced.
+
+## Inspect a source
+
+1. Open Upload Dataset (or Data Quality → Input).
+2. Choose a synthetic `.xlsx` or UTF-8 comma-delimited `.csv` with headers in row 1.
+3. Review file hash, source dimensions, all sheets and suggested table roles.
+4. Select the appropriate sheet and inspect the source-to-canonical suggestions.
+5. Confirm the role and unambiguous field meanings only if supported by the source.
+   Leave the time basis unresolved unless it is explicitly documented.
+6. Review each capability's structural state and outstanding requirements.
+
+No source content is saved to disk. One file per browser session is retained
+in process memory, for at most 30 minutes. Replacement, Clear session data,
+expiry, or stopping the server discards it. A page refresh starts with an empty
+client view; any former server copy expires on its original deadline. This is
+a local, single-process prototype, not a production multi-worker upload service.
 
 ## Source control
 
-Local Git initialized; commits separate environment setup from the Overview.
+Local Git initialized; commits separate environment setup, Overview, ingestion,
+and input UI. Current milestone branch: `feat/data-ingestion-schema`.
 The machine has a Git author name but no configured email, so milestone
 commits use command-scoped `ED Flow Project <ed-flow@localhost>` (no global
 identity changes). Set an appropriate author identity before publishing.

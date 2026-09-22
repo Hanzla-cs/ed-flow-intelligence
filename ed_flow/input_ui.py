@@ -1,0 +1,257 @@
+"""Input inspection UI. No ED metric computation and no connection to preview KPIs."""
+import base64
+import binascii
+import secrets
+from dataclasses import replace
+
+from dash import Input, Output, State, ctx, dcc, html, no_update
+from dash.exceptions import PreventUpdate
+from flask import session
+
+from ed_flow.capabilities import detect_capabilities, validation_report
+from ed_flow.ingestion import MAX_BYTES, IngestionError, ingest
+from ed_flow.mapping import TimeBasis, derive, suggest_fields, suggest_role, suggested_mapping
+from ed_flow.schema import REGISTRIES
+from ed_flow.session_store import SessionStore
+
+STORE = SessionStore()
+ROLE_LABELS = {'visits':'ED visits', 'capacity':'Hourly staffing / capacity', 'unknown':'Unknown / leave unresolved'}
+
+
+def owner_id():
+    if 'input_owner' not in session:
+        session['input_owner'] = secrets.token_urlsafe(24)
+    return session['input_owner']
+
+
+def status_badge(text):
+    return html.Span(text, className='badge input-status-' + text.lower().replace(' ', '-'))
+
+
+def data_table(headers, rows):
+    return html.Div(html.Table([
+        html.Thead(html.Tr([html.Th(value, scope='col') for value in headers])),
+        html.Tbody([html.Tr([html.Td(value) for value in row]) for row in rows]),
+    ], className='inspection-table'), className='table-scroll', tabIndex=0)
+
+
+def empty_state(message='No source file connected'):
+    return html.Div([html.Div('↑', className='empty-symbol'), html.H2(message),
+        html.P('Upload a synthetic ED workbook or CSV to inspect its structure.'),
+        html.P('No patient records are generated. The Overview remains a separate reference preview.')],
+        className='panel input-empty')
+
+
+def input_layout():
+    return html.Main([
+        dcc.Store(id='source-token', storage_type='memory'),
+        dcc.Store(id='mapping-revision', data=0, storage_type='memory'),
+        dcc.Interval(id='session-expiry-check', interval=60_000, n_intervals=0),
+        html.Div([html.Div([html.P('ED FLOW INTELLIGENCE', className='eyebrow'),
+            html.H1('Data input & inspection'),
+            html.P('Understand the source before running analysis.', className='subtitle')]),
+            html.Button('← Back to Overview', id='back-overview')], className='page-heading'),
+        html.Div([html.Strong('Input inspection only. '),
+            'Capability states describe field availability and confirmed meanings. No analytical results are calculated.'],
+            className='preview-notice input-notice'),
+        dcc.Upload(id='source-upload', children=html.Div([
+            html.Strong('Choose a source file'), html.Span(' or drop it here'),
+            html.Small('XLSX or UTF-8 comma-delimited CSV · 20 MiB maximum · first row contains headers'),
+        ]), accept='.xlsx,.csv', multiple=False, className='input-dropzone',
+            style_active={'borderColor':'#57d5c3'}),
+        html.Div([html.P('Session memory only. Input expires after 30 minutes, on replacement, or when cleared. No upload is written to disk.'),
+            html.Button('Clear session data', id='clear-source')], className='retention-row'),
+        html.Div(id='upload-message', role='alert'),
+        html.Div(id='source-summary', children=empty_state()),
+        html.Div([
+            html.Section([html.H2('Inspect a source table'),
+                html.Label('Sheet / table', htmlFor='table-selector'),
+                dcc.Dropdown(id='table-selector', options=[], value=None, clearable=False,
+                    placeholder='Upload a file to discover tables'),
+                html.Label('Table role — suggestion requires your confirmation', htmlFor='role-selector'),
+                dcc.Dropdown(id='role-selector', options=[{'label':v,'value':k} for k,v in ROLE_LABELS.items()], value='unknown', clearable=False),
+                html.Div(id='role-explanation'),
+                html.Div(id='mapping-preview'),
+                html.H3('Source time basis'),
+                html.P('Leave unresolved unless a data dictionary or source owner documents the time basis. Timestamps are never converted here.'),
+                dcc.Dropdown(id='time-kind', options=[
+                    {'label':'Unresolved — do not infer','value':'unresolved'},
+                    {'label':'Confirmed: documented source-local time','value':'source-local'},
+                    {'label':'Confirmed: documented named timezone','value':'named-zone'},
+                ], value='unresolved', clearable=False),
+                dcc.Input(id='time-description', type='text', placeholder='Time basis and source reference (required when confirmed)', maxLength=500),
+                dcc.Checklist(id='semantic-confirmation', options=[{'label':' I confirm this table role and the unambiguous field meanings listed above, including encounter ID / staffing definitions where present.', 'value':'confirmed'}], value=[]),
+                html.Button('Confirm table & field meanings', id='confirm-mapping', className='input-primary'),
+                html.Div(id='confirmation-message', role='status'),
+            ], className='panel input-section'),
+            html.Section([html.H2('Analytical capabilities'),
+                html.P('Independent structural readiness. Available does not mean an analysis has run.'),
+                html.Div(id='capability-summary')], className='panel input-section'),
+            html.Section([html.H2('Input validation summary'), html.Div(id='validation-summary')], className='panel input-section'),
+        ], id='inspection-workspace', style={'display':'none'}),
+    ], id='data-workspace', style={'display':'none'})
+
+
+def effective_mappings(state):
+    confirmed = {mapping.table_name: mapping for mapping in state.mappings}
+    mappings = []
+    for table in state.source.tables:
+        if table.name in confirmed:
+            mappings.append(confirmed[table.name])
+        else:
+            role = suggest_role(table).role
+            if role != 'unknown':
+                mappings.append(suggested_mapping(table, role))
+    return tuple(mappings)
+
+
+def source_summary(source):
+    return html.Section([
+        html.Div([html.H2(source.original_filename), status_badge('Source retained unchanged')], className='input-title-row'),
+        html.Dl([
+            html.Div([html.Dt('File type'), html.Dd(source.file_type.upper())]),
+            html.Div([html.Dt('File size'), html.Dd(f'{source.size_bytes:,} bytes')]),
+            html.Div([html.Dt('SHA-256'), html.Dd(source.sha256[:16] + '…', title=source.sha256)]),
+            html.Div([html.Dt('Ingested (UTC)'), html.Dd(source.ingested_at)]),
+        ], className='source-metadata'),
+        html.Details([html.Summary('Source provenance'), html.P('SHA-256: ' + source.sha256),
+                      html.P('Ingestion run: ' + source.run_id), html.P('Input reader version: ' + source.reader_version)]),
+        data_table(['Sheet / table','Rows¹','Columns','Suggested role'], [
+            (table.name, f'{table.row_count:,}', str(table.column_count), ROLE_LABELS[suggest_role(table).role])
+            for table in source.tables]),
+        html.P('¹ Rows after the first/header row, including blank and duplicate records. These are source dimensions, not validated visit metrics.'),
+        html.P('All sheets are inspected. A role suggestion is not a semantic confirmation.'),
+    ], className='panel input-section')
+
+
+def register_callbacks(app):
+    @app.callback(Output('source-token','data',allow_duplicate=True),
+                  Input('session-expiry-check','n_intervals'), State('source-token','data'),
+                  prevent_initial_call=True)
+    def expire_session(_, token):
+        if token and STORE.get(owner_id(), token) is None:
+            return None
+        raise PreventUpdate
+
+    @app.callback(Output('main-content','style'), Output('data-workspace','style'),
+                  Output('overview-nav','className'), Output('data-nav','className'),
+                  Output('nav-location','children'), Output('skip-content','href'),
+                  Output('overview-nav','aria-current'),
+                  Input('open-data','n_clicks'), Input('data-nav','n_clicks'),
+                  Input('overview-nav','n_clicks'), Input('back-overview','n_clicks'), prevent_initial_call=True)
+    def navigate(*_):
+        show = ctx.triggered_id in ('open-data','data-nav')
+        return ({'display':'none'} if show else {}, {} if show else {'display':'none'},
+                'nav-item' if show else 'nav-item active', 'nav-item active' if show else 'nav-item',
+                'Data input' if show else 'Overview', '#data-workspace' if show else '#main-content',
+                'false' if show else 'page')
+
+    @app.callback(Output('source-token','data'), Output('upload-message','children'), Output('source-upload','contents'),
+                  Input('source-upload','contents'), Input('clear-source','n_clicks'),
+                  State('source-upload','filename'), prevent_initial_call=True)
+    def upload(contents, _, filename):
+        owner = owner_id()
+        if ctx.triggered_id == 'clear-source':
+            STORE.clear(owner)
+            return None, 'Session input cleared.', None
+        if not contents:
+            raise PreventUpdate
+        try:
+            if len(contents) > (MAX_BYTES * 4 // 3) + 1024:
+                raise IngestionError('The file exceeds the 20 MiB upload limit.')
+            header, encoded = contents.split(',', 1)
+            if not header.endswith(';base64'):
+                raise IngestionError('Unsupported upload encoding.')
+            raw = base64.b64decode(encoded, validate=True)
+            source = ingest(raw, filename or '')
+            token = STORE.put(owner, source)
+            return token, 'Source loaded unchanged. Review table roles and field meanings below.', None
+        except (ValueError, binascii.Error) as exc:
+            STORE.clear(owner)
+            message = str(exc) if isinstance(exc, IngestionError) else 'Upload could not be accepted. Check the file format and session limit.'
+            return None, html.Div(message + ' Previous session input has been cleared.', className='input-error'), None
+
+    @app.callback(Output('source-summary','children'), Output('table-selector','options'),
+                  Output('table-selector','value'), Output('inspection-workspace','style'),
+                  Input('source-token','data'))
+    def inspect_source(token):
+        state = STORE.get(owner_id(), token)
+        if not state:
+            return empty_state('No active source file'), [], None, {'display':'none'}
+        options = [{'label':t.name,'value':t.name} for t in state.source.tables]
+        return source_summary(state.source), options, options[0]['value'] if options else None, {}
+
+    @app.callback(Output('role-selector','value'), Output('time-kind','value'),
+                  Output('time-description','value'), Output('semantic-confirmation','value'),
+                  Input('table-selector','value'), Input('source-token','data'))
+    def select_table(name, token):
+        state = STORE.get(owner_id(), token)
+        if not state:
+            return 'unknown','unresolved','',[]
+        table = next((t for t in state.source.tables if t.name == name), None)
+        if table is None:
+            return 'unknown','unresolved','',[]
+        mapping = next((m for m in state.mappings if m.table_name == name), None)
+        if mapping:
+            return mapping.role, mapping.time_basis.kind or 'unresolved', mapping.time_basis.description, []
+        return suggest_role(table).role,'unresolved','',[]
+
+    @app.callback(Output('mapping-preview','children'), Output('role-explanation','children'),
+                  Input('role-selector','value'), Input('table-selector','value'), Input('source-token','data'))
+    def mapping_preview(role, name, token):
+        state = STORE.get(owner_id(), token)
+        if not state:
+            return '', ''
+        table = next((t for t in state.source.tables if t.name == name), None)
+        if not table:
+            return '', ''
+        descriptions = {f.name:f.description for f in REGISTRIES.get(role, ())}
+        suggestions = suggest_fields(table, role)
+        rows = [(f'{s.column_index+1}. {s.source_name if s.source_name is not None else "(blank header)"}',
+                 ', '.join(s.candidates) or '—', status_badge(s.status),
+                 ' / '.join(descriptions[c] for c in s.candidates) or 'Retained unchanged; no canonical meaning assigned.') for s in suggestions]
+        content = [data_table(['Source column','Canonical suggestion','Match','Field meaning'], rows),
+            html.P('Case, spaces and underscores are normalized for matching only. Ambiguous and unmapped columns remain unresolved and are preserved.'),
+            html.P('Disposition values are not interpreted. A separate, explicit value mapping is required before LWBS, admissions or boarding can be available.')]
+        return content, html.P(suggest_role(table).reason + ' The selected role is not saved until you confirm.')
+
+    @app.callback(Output('mapping-revision','data'), Output('confirmation-message','children'),
+                  Input('confirm-mapping','n_clicks'), Input('role-selector','value'),
+                  Input('table-selector','value'), Input('source-token','data'),
+                  State('time-kind','value'), State('time-description','value'),
+                  State('semantic-confirmation','value'), State('mapping-revision','data'), prevent_initial_call=True)
+    def confirm(_, role, name, token, time_kind, description, confirmation, revision):
+        if ctx.triggered_id != 'confirm-mapping':
+            return no_update, ''
+        state = STORE.get(owner_id(), token)
+        if not state:
+            return no_update, 'Session expired or cleared. Upload the source again.'
+        if role not in REGISTRIES or 'confirmed' not in (confirmation or []):
+            return no_update, 'Select a table role and explicitly confirm the listed field meanings.'
+        table = next((t for t in state.source.tables if t.name == name), None)
+        if not table:
+            return no_update, 'Select a source table.'
+        try:
+            basis = TimeBasis() if time_kind == 'unresolved' else TimeBasis('confirmed',time_kind,(description or '').strip())
+            mapping = replace(suggested_mapping(table, role), confirmed=True, time_basis=basis)
+            # Confirmed canonical projection is constructed independently of raw data.
+            # No projection is fed into dashboard metrics at this milestone.
+            derive(table, mapping)
+            STORE.save_mapping(owner_id(), token, mapping)
+        except ValueError as exc:
+            return no_update, str(exc)
+        return (revision or 0) + 1, f'{name}: saved confirmed role and unambiguous field meanings. Unresolved columns remain preserved.'
+
+    @app.callback(Output('capability-summary','children'), Output('validation-summary','children'),
+                  Input('source-token','data'), Input('mapping-revision','data'))
+    def reports(token, _):
+        state = STORE.get(owner_id(), token)
+        if not state:
+            return 'No active source. Upload a file to inspect capabilities.', ''
+        mappings = effective_mappings(state)
+        report = detect_capabilities(state.source, mappings)
+        validation = validation_report(state.source, mappings)
+        return (data_table(['Capability','Structural status','Context / next requirement'],
+                           [(c.label,status_badge(c.status),' '.join(c.reasons)) for c in report.capabilities]),
+                [html.P(validation.scope), html.H3('Source observations'), html.Ul([html.Li(w) for w in validation.warnings]),
+                 html.H3('Unresolved meaning / mapping'), html.Ul([html.Li(w) for w in validation.unresolved]) if validation.unresolved else html.P('Table-level confirmations are saved. Value validation remains pending.')])

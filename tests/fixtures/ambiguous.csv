@@ -1,0 +1,2 @@
+visit_id,encounter_id,arrival_datetime,Arrival Time,Mystery,visit_id
+TEST-A,TEST-B,not parsed,unchanged,preserved,TEST-C

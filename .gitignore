@@ -9,6 +9,8 @@ data/
 uploads/
 *.xlsx
 *.csv
+!tests/fixtures/*.csv
+!tests/fixtures/*.xlsx
 *.parquet
 artifacts/
 *.log

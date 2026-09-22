@@ -1,0 +1,2 @@
+Encounter ID, Arrival Time ,First Provider Datetime,ED Disposition,Presenting Complaint,Unrecognized Field
+TEST-A,2025-01-01T08:00:00,2025-01-01T08:15:00,X,Test complaint,retain me

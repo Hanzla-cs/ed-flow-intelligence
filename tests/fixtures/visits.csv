@@ -1,0 +1,3 @@
+visit_id,arrival_datetime,provider_datetime,disposition,preferred_language,source_note
+TEST-001,2025-01-01T09:00:00,2025-01-01T09:20:00,HOME,English,Fictional test only
+TEST-002,2025-01-01T10:00:00,,EXIT,Spanish,Fictional test only

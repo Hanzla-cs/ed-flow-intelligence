@@ -1,4 +1,5 @@
 """ED Flow browser shell. Analytical values come only from saved MetricResults."""
+import os
 import secrets
 from dash import Dash, html
 from ed_flow.preview_fixtures import KPI_REFERENCES
@@ -12,7 +13,8 @@ app = Dash(__name__, title='ED Flow Intelligence | Overview', update_title=None)
 server = app.server
 server.secret_key = secrets.token_hex(32)
 server.config.update(MAX_CONTENT_LENGTH=29 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
-                     SESSION_COOKIE_SAMESITE='Strict')
+                     SESSION_COOKIE_SAMESITE='Strict',
+                     SESSION_COOKIE_SECURE=os.environ.get('ED_FLOW_HTTPS_ONLY') == '1')
 
 
 @server.before_request

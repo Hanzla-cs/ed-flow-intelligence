@@ -1,10 +1,11 @@
 # ED Flow Intelligence
 
 Emergency Department operations prototype for Wasatch Valley Medical Center.
-**Functional integration gate after the technically accepted Milestone 4.**
-The upload, validation, WVMC v1 metric engine, and Overview now form one local
-browser workflow. Golden WVMC reconciliation has not started.
-No original WVMC raw workbook has been supplied.
+The browser workflow connects source upload, field mapping, validation,
+deterministic WVMC v1 metrics, and source-backed Overview charts.
+**Public prototype URL:** pending first Render deployment.
+Use synthetic or de-identified data only. The original WVMC raw workbook has
+not been supplied, and golden WVMC reconciliation has not started.
 
 ## Local preview
 
@@ -15,8 +16,7 @@ From this project directory in PowerShell:
 ```
 
 Open http://127.0.0.1:8050 in a normal browser. Stop the server with Ctrl+C.
-The local URL works on this computer only. Public HTTPS hosting comes in
-Milestone 10 after local tests and analytics verification.
+The local URL works on this computer only.
 
 ## Reproduce the environment
 
@@ -28,16 +28,18 @@ py -3.12 -m venv .venv
 ```
 
 Verified environment: Windows, Python 3.12.8, pip 24.3.1, Dash 3.4.0,
-Plotly 6.9.0, pytest 8.4.2, Waitress 3.0.2. All installed dependencies are
-pinned in `requirements.txt`. Node v24.16.0 is available but not needed.
+Plotly 6.9.0, pytest 8.4.2, Waitress 3.0.2. Dependencies are pinned in
+`requirements.txt`; Linux hosting also installs pinned Gunicorn.
 Python 3.10/3.13/3.14 were also detected; the system default is 3.14.5 and
 is intentionally not used. Dash supports Python 3.8+ according to
 https://dash.plotly.com/installation; package resolution and `pip check`
 confirmed this installed combination.
 
-Dash keeps the Python analytics and custom web UI in a single service,
-avoiding a separate frontend build/deployment. Plotly provides interactive
-hover details. Waitress serves the local app with debug/reloader disabled.
+Dash keeps the Python analytics and custom web UI in a single service.
+Plotly provides interactive hover details. Waitress serves the local app with
+debug/reloader disabled. Render uses one Gunicorn worker with four threads,
+binding to its assigned port. `.python-version` and `render.yaml` pin Python
+3.12.8 so Render cannot use its newer default runtime.
 No external fonts, CDN assets, accounts, or network service are needed by the UI.
 Milestone 2 adds openpyxl 3.1.5, defusedxml 0.7.1, and the transitive
 et_xmlfile 2.0.0 dependency. CSV uses the Python standard library. Existing
@@ -56,6 +58,7 @@ dependencies were not upgraded. See [input-layer documentation](docs/input-layer
 - `tests/test_app.py`: HTTP smoke tests and preview boundary checks.
 - `pytest.ini`: restricts discovery to project tests.
 - `requirements.txt`: exact installed dependency versions.
+- `.python-version`, `render.yaml`: pinned Render runtime and production WSGI service.
 - `.gitignore`: excludes environments, caches, secrets, raw datasets, uploads.
 - `docs/architecture.md`: analytical boundaries and milestone roadmap.
 - `docs/verification.md`: checks performed and current limitations.
@@ -86,6 +89,7 @@ dependencies were not upgraded. See [input-layer documentation](docs/input-layer
 - `tests/test_wvmc_metrics.py`, `tests/test_wvmc_golden.py`: fictional metric tests and pending real-source reconciliation.
 - `docs/metric-engine.md`, `docs/milestone-4.md`: definitions, limits and completion record.
 - `docs/functional-integration-gate.md`: integration behavior and browser acceptance record.
+- `docs/public-deployment-smoke.md`: hosting configuration, safety audit, and live acceptance status.
 
 ## Preview and analysis contract
 
@@ -105,19 +109,19 @@ conclusions are produced.
 
 1. Click **Load Fictional Demo**, or open **Upload Dataset** and choose a synthetic
    `.xlsx` or UTF-8 comma-delimited `.csv` with headers in row 1.
-3. Review file hash, source dimensions, all sheets and suggested table roles.
-4. Select the appropriate sheet and inspect the source-to-canonical suggestions.
-5. Confirm the role and unambiguous field meanings only if supported by the source.
+2. Review file hash, source dimensions, all sheets and suggested table roles.
+3. Select the appropriate sheet and inspect the source-to-canonical suggestions.
+4. Confirm the role and unambiguous field meanings only if supported by the source.
    Leave the time basis unresolved unless it is explicitly documented.
-6. Review each capability's structural state and outstanding requirements.
-7. Open Review Data Quality. Inspect missing/malformed values, duplicate diagnostics,
+5. Review each capability's structural state and outstanding requirements.
+6. Open Review Data Quality. Inspect missing/malformed values, duplicate diagnostics,
    independent timing eligibility and validation-aware capability states.
-8. If disposition is mapped, assign exact source codes to their meanings using the
+7. If disposition is mapped, assign exact source codes to their meanings using the
    source dictionary and explicitly confirm. Unselected / Unknown values stay unresolved.
-9. Click **Run Analysis** from Data input or Data Quality. The Overview shows
+8. Click **Run Analysis** from Data input or Data Quality. The Overview shows
    source-derived metric cards, daily arrivals, and provider-wait points when
    inputs exist. Missing metrics display Not calculable and the reason.
-10. Use **Reset analysis** to return to preview while keeping the source and
+9. Use **Reset analysis** to return to preview while keeping the source and
     mapping, or **Load another dataset** to replace the source. Navigation
     between pages keeps the current analysis during the browser session.
 
@@ -125,20 +129,38 @@ The generic validation layer never removes rows or applies WVMC rules. A bad
 triage timestamp does not invalidate provider or LOS eligibility. The isolated
 WVMC engine calculates ten MetricResult objects from confirmed, validated input;
 the Overview displays five core metrics and optional outcomes only when their
-semantic requirements are met. No dependencies were added or upgraded for this gate.
+semantic requirements are met. Hosting adds Gunicorn only on Linux; it does
+not change the analytics engine.
 
-No source content is saved to disk. One file per browser session is retained
-in process memory, for at most 30 minutes. Replacement, Clear session data,
-expiry, or stopping the server discards it. A page refresh starts with an empty
-client view; any former server copy expires on its original deadline. This is
-a local, single-process prototype, not a production multi-worker upload service.
+No uploaded source content is saved to disk. One file per browser session is
+retained in process memory for at most 30 minutes. Replacement, Clear session
+data, expiry, or a server restart discards it. A page refresh starts with an
+empty client view; any former server copy expires on its original deadline.
+The bundled fictional workbook is the only intentionally tracked demo dataset.
+The public prototype uses one process because sessions are in memory. It has
+no authentication, durable storage, multi-instance scaling, or clinical use.
+
+## Professor testing workflow
+
+After the public URL is published, open it in a fresh browser session. Load
+Fictional Demo, confirm the ED visits mapping, review Data Quality, and run
+analysis. Expected values are 30 unique visits, 10.00 visits/day, 6.0 minutes
+door-to-triage, 25.0 minutes door-to-provider, and 135.0 minutes total LOS.
+Daily arrivals should show 10 visits on each of three dates. Navigate to Data
+Quality and back, then Reset analysis. You can also upload the bundled fictional
+workbook manually and rerun it. Do not upload identifiable patient data.
+
+Render's free service may sleep after inactivity; waking it takes time and
+clears in-memory sessions. Files uploaded to the service are not persisted.
+Export and the Flow, Capacity, LWBS, and Methodology sections remain disabled.
+The Dataset selector only identifies the current source. No WVMC golden values
+or staffing recommendations are claimed.
 
 ## Source control
 
-Local Git initialized; commits separate environment setup, Overview, ingestion,
-input UI, validation, and the WVMC engine. Current integration branch:
-`feat/functional-integration-gate`, created from the accepted Milestone 4
-history without rewriting it.
+Local Git commits preserve environment setup, Overview, ingestion, input UI,
+validation, metric engine, and functional integration history. The deployment
+preparation branch is `feat/public-deployment-smoke-test`.
 The machine has a Git author name but no configured email, so milestone
 commits use command-scoped `ED Flow Project <ed-flow@localhost>` (no global
 identity changes). Set an appropriate author identity before publishing.

@@ -1,0 +1,259 @@
+Functional Integration Gate is approved.
+
+Do NOT begin Milestone 5 WVMC golden reconciliation because the original raw WVMC source dataset is still unavailable.
+
+Proceed with a small PUBLIC DEPLOYMENT SMOKE TEST milestone.
+
+The purpose is to prove that the current functional application works from a real public browser URL and not only on localhost.
+
+Do not redesign the UI.
+Do not add analytics.
+Do not add new pages.
+Do not implement more WVMC rules.
+
+==================================================
+OBJECTIVE
+==================================================
+
+Current state:
+
+local browser
+→ Load Fictional Demo
+→ inspect/mapping
+→ validation
+→ Run Analysis
+→ real calculated KPIs/charts
+
+Required next state:
+
+GitHub repository
+→ hosted Python web service
+→ public HTTPS URL
+→ same complete workflow in a clean remote browser
+
+The professor must eventually need only a browser.
+
+==================================================
+1. PRE-DEPLOYMENT CHECK
+==================================================
+
+Before deploying:
+
+- run the complete test suite
+- verify working tree clean
+- verify no uploaded/private datasets are tracked
+- verify .venv is ignored
+- verify caches are ignored
+- verify secrets are not committed
+- verify fictional_ed_demo.xlsx is explicitly marked fictional
+- verify application binds correctly for production hosting
+
+Do not commit real PHI or private data.
+
+==================================================
+2. GIT / GITHUB
+==================================================
+
+Inspect the existing Git repository.
+
+If there is no GitHub remote configured, tell me exactly what one user action is required to connect/create the repository.
+
+Do not invent credentials.
+
+Once GitHub access is available:
+
+- push the repository
+- preserve meaningful history
+- merge the approved functional branch appropriately
+- keep main in a deployable state
+
+Do not squash away useful milestone history unless required.
+
+==================================================
+3. PRODUCTION SERVER
+==================================================
+
+The local development server must not be used as the production server.
+
+Use the existing appropriate WSGI production setup.
+
+If Waitress is suitable for the selected host, use it.
+If the host expects Gunicorn and the deployment environment is Linux, use the appropriate supported production command.
+
+Do not change framework unnecessarily.
+
+==================================================
+4. HOSTING
+==================================================
+
+Prefer the simplest reliable deployment.
+
+Evaluate Render first unless the existing repository/configuration clearly favors another provider.
+
+Requirements:
+
+- public HTTPS URL
+- Python 3.12-compatible environment
+- pinned dependencies
+- reasonable free/academic prototype hosting
+- normal browser access
+- no professor installation
+- supports XLSX/CSV upload
+- no persistent storage requirement for V1
+
+Do not migrate to a different frontend/backend architecture.
+
+==================================================
+5. ENVIRONMENT VERSION
+==================================================
+
+Ensure production uses a supported Python version compatible with the tested local environment.
+
+Current proven local version:
+
+Python 3.12.8
+
+Do not allow the deployment provider to silently use Python 3.14.
+
+Pin/configure an appropriate Python 3.12 runtime using the hosting provider's supported mechanism.
+
+==================================================
+6. SESSION / UPLOAD SAFETY
+==================================================
+
+Current uploaded data should remain session-scoped / temporary.
+
+Verify:
+
+- one user's upload does not become another user's default dataset
+- refreshing/clearing the session behaves safely
+- fictional demo remains bundled intentionally
+- uploaded files are not committed or permanently stored
+- application does not expose local filesystem paths to remote users
+
+Do not build authentication yet.
+
+This remains synthetic/de-identified-data-only.
+
+==================================================
+7. PUBLIC BROWSER ACCEPTANCE TEST
+==================================================
+
+After deployment, test from the PUBLIC URL, not localhost.
+
+Use a clean/incognito session.
+
+Test:
+
+1. Open public HTTPS URL.
+2. Confirm Overview renders.
+3. Click Load Fictional Demo.
+4. Confirm file/source inspection.
+5. Confirm mapping.
+6. Confirm validation.
+7. Click Run Analysis.
+8. Confirm results:
+
+30 unique visits
+10.00 visits/day
+6.0 min door-to-triage
+25.0 min door-to-provider
+135.0 min LOS
+
+9. Confirm charts render.
+10. Navigate away and back.
+11. Confirm session behavior is correct.
+12. Reset.
+13. Upload fictional_ed_demo.xlsx manually.
+14. Run it again.
+15. Confirm same calculated results.
+16. Upload an incomplete small test dataset.
+17. Confirm supported calculations work and unsupported metrics show Not calculable.
+18. Confirm no traceback.
+19. Confirm no browser console-breaking errors.
+
+==================================================
+8. SECOND-DEVICE TEST
+==================================================
+
+If your tools permit it, inspect responsive rendering on a mobile viewport.
+
+The application does not need to be optimized for a hospital phone workflow yet, but it must not be broken.
+
+==================================================
+9. DO NOT EXPOSE DEVELOPMENT DETAILS
+==================================================
+
+The public interface must not show:
+
+- local Windows paths
+- stack traces
+- debug mode
+- secret environment values
+- internal developer controls
+
+Production debug mode must be OFF.
+
+==================================================
+10. README
+==================================================
+
+Update README with:
+
+- project purpose
+- public prototype URL
+- local development instructions
+- synthetic-data-only notice
+- current implemented functionality
+- known limitations
+- professor testing workflow
+
+Do not exaggerate capabilities.
+
+==================================================
+11. VERSION TAG
+==================================================
+
+Once deployment is verified, create an appropriate version tag such as:
+
+v0.2-functional-demo
+
+Use judgment if a different semantic version is more appropriate.
+
+==================================================
+12. ACCEPTANCE CRITERIA
+==================================================
+
+This milestone is complete only when:
+
+1. Repository is safely on GitHub.
+2. Public HTTPS deployment succeeds.
+3. Production Python version is compatible.
+4. Application loads without debug mode.
+5. Fictional Demo workflow works publicly.
+6. Manual XLSX upload works publicly.
+7. Real uploaded-data calculations appear.
+8. Charts use uploaded/demo data.
+9. Incomplete dataset degrades gracefully.
+10. No preview data leaks after analysis.
+11. No local filesystem paths are exposed.
+12. Clean/incognito browser test succeeds.
+13. Tests remain passing.
+14. Working tree is clean.
+
+STOP after deployment smoke testing.
+
+Do NOT begin WVMC golden reconciliation.
+
+Report:
+
+- GitHub repository status
+- deployment provider
+- public HTTPS URL
+- production Python version
+- exact tests run
+- public browser test result
+- mobile/responsive finding
+- known deployment limitations
+- Git commit/tag
+- anything that still requires my manual action

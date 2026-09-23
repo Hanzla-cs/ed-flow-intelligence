@@ -68,7 +68,7 @@ class InputStructureReport:
 
 def validation_report(source, mappings):
     warnings = [f'{t.name}: {note}' for t in source.tables for note in t.warnings]
-    warnings.append('This input summary checks structure only. Value, missingness and chronology checks are shown in Data Quality; duplicate-removal policy remains deferred.')
+    warnings.append('This input summary checks structure only. Value, missingness and chronology checks are shown in Data Quality; source-profile duplicate removal is applied during analysis.')
     unresolved = []
     by_name = {m.table_name: m for m in mappings}
     for table in source.tables:
@@ -198,7 +198,7 @@ def _with_quality(source, mappings, structural, reports):
                     state, reasons = 'Blocked', ['No eligible rows remain for this specific capability. Review its field and timing issues.']
                 else:
                     state = 'Available with warnings'
-                    reasons = ['Validated input eligibility exists. No analytical outcome calculated; final denominator and source-profile rules remain deferred.']
+                    reasons = ['Validated input eligibility exists. This structural check does not calculate an outcome; Run Analysis reports the final denominator and source-profile rules.']
                     if count < report.row_count:
                         reasons.append('Some source rows are ineligible for this capability only.')
                     if report.exact_duplicates.groups:

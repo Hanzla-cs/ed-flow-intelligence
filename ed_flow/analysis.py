@@ -6,8 +6,10 @@ from decimal import Decimal
 from ed_flow.mapping import CanonicalMapping
 from ed_flow.metrics import MetricResult, _minutes, calculate_metrics
 from ed_flow.populations import build_wvmc_dataset
+from ed_flow.staffing import join_wvmc_staffing
 from ed_flow.validation import validate_table
 from ed_flow.wvmc_profile import WVMCProfile
+from ed_flow.wvmc_source import is_wvmc_source, staffing_view
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,16 @@ class ProviderWaitPoint:
 
 
 @dataclass(frozen=True)
+class StaffingAudit:
+    source_rows: int
+    duplicate_hourly_keys: int
+    nominal_missing_hours: int
+    matched_visits: int
+    unique_visits: int
+    time_basis_status: str
+
+
+@dataclass(frozen=True)
 class AnalysisSnapshot:
     source_hash: str
     ingestion_run_id: str
@@ -35,6 +47,7 @@ class AnalysisSnapshot:
     provider_waits: tuple[ProviderWaitPoint, ...]
     arrivals_unavailable_reason: str = ''
     waits_unavailable_reason: str = ''
+    staffing_audit: StaffingAudit | None = None
 
     def result(self, metric_id):
         return next((item for item in self.results if item.metric_id == metric_id), None)
@@ -67,6 +80,17 @@ def run_analysis(source, table, mapping, profile=WVMCProfile()):
         if report.field('arrival_datetime') is None or report.field('provider_datetime') is None
         else 'No visits have valid arrival-to-provider timing.')
 
+    staffing_audit = None
+    if is_wvmc_source(source):
+        capacity_source, capacity_table, capacity_mapping = staffing_view(source)
+        capacity_report = validate_table(capacity_source, capacity_table, capacity_mapping)
+        joined = join_wvmc_staffing(dataset, capacity_source, capacity_table, capacity_report)
+        staffing_audit = StaffingAudit(capacity_table.row_count,
+            capacity_report.staffing_keys.duplicates.excess_rows,
+            sum(gap.missing_hours for gap in capacity_report.staffing_keys.gaps),
+            joined.matched_visit_count, joined.starting_visit_count,
+            capacity_report.mapping.time_basis.status)
+
     return AnalysisSnapshot(source.sha256, source.run_id, source.original_filename,
         table.name, mapping, profile.version, results, arrivals, provider_waits,
-        arrival_reason, wait_reason)
+        arrival_reason, wait_reason, staffing_audit)

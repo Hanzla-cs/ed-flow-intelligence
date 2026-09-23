@@ -4,8 +4,9 @@ Emergency Department operations prototype for Wasatch Valley Medical Center.
 The browser workflow connects source upload, field mapping, validation,
 deterministic WVMC v1 metrics, and source-backed Overview charts.
 **Public prototype URL:** https://ed-flow-intelligence-demo.onrender.com/
-Use synthetic or de-identified data only. The original WVMC raw workbook has
-not been supplied, and golden WVMC reconciliation has not started.
+Use synthetic or de-identified data only. The original professor-supplied WVMC
+synthetic workbook is bundled unchanged and its golden reconciliation is
+documented in [the Milestone 5 report](docs/wvmc-golden-reconciliation.md).
 
 ## Local preview
 
@@ -50,16 +51,18 @@ dependencies were not upgraded. See [input-layer documentation](docs/input-layer
 - `app.py`: custom shell, navigation, Overview cards and panels.
 - `assets/dashboard.css`: responsive dark theme and keyboard focus styles.
 - `ed_flow/charts.py`: Plotly rendering only; no metric calculations.
-- `ed_flow/preview_fixtures.py`: isolated, disposable preview constants.
+- `ed_flow/preview_fixtures.py`: layout-only placeholders and illustrative charts; no WVMC golden values.
 - `ed_flow/analysis.py`: validated source to immutable MetricResult snapshot and chart series.
 - `ed_flow/analysis_ui.py`, `ed_flow/overview_ui.py`, `assets/analysis.css`: run/reset controls and source-backed Overview rendering.
 - `data/demo/fictional_ed_demo.xlsx`: 30-row, clearly fictional user-testing workbook.
+- `data/wvmc/WVMC_ED_Flow_Dataset.xlsx`: unchanged original synthetic visit, hourly staffing, and data-dictionary workbook.
+- `ed_flow/wvmc_source.py`: exact source identity, documented visit mapping, and checked staffing hour projection.
 - `tests/test_analysis_integration.py`: Dash callback tests of run, replacement, reset, unavailable values, and changed source.
 - `tests/test_app.py`: HTTP smoke tests and preview boundary checks.
 - `pytest.ini`: restricts discovery to project tests.
 - `requirements.txt`: exact installed dependency versions.
 - `.python-version`, `render.yaml`: pinned Render runtime and production WSGI service.
-- `.gitignore`: excludes environments, caches, secrets, raw datasets, uploads.
+- `.gitignore`: excludes environments, caches, secrets, uploads, and unapproved data files.
 - `docs/architecture.md`: analytical boundaries and milestone roadmap.
 - `docs/verification.md`: checks performed and current limitations.
 - `docs/project-request.txt`: original supplied project requirements.
@@ -86,18 +89,18 @@ dependencies were not upgraded. See [input-layer documentation](docs/input-layer
 - `ed_flow/populations.py`: source-row-linked analytical populations.
 - `ed_flow/metrics.py`: ten deterministic metrics and structured audit results.
 - `ed_flow/staffing.py`: cardinality-safe hourly join and capacity primitives.
-- `tests/test_wvmc_metrics.py`, `tests/test_wvmc_golden.py`: fictional metric tests and pending real-source reconciliation.
+- `tests/test_wvmc_metrics.py`, `tests/test_wvmc_golden.py`: fictional rule tests and activated real-source golden reconciliation.
+- `docs/wvmc-golden-reconciliation.md`: expected versus source-calculated values, populations, exclusions, and unresolved source metadata.
 - `docs/metric-engine.md`, `docs/milestone-4.md`: definitions, limits and completion record.
 - `docs/functional-integration-gate.md`: integration behavior and browser acceptance record.
 - `docs/public-deployment-smoke.md`: hosting configuration, safety audit, and live acceptance status.
 
 ## Preview and analysis contract
 
-Before a successful run, the four cards display **supplied reference
-expectations** and charts show **illustrative aggregate fixtures**. After a
-successful run, the Overview replaces every preview card and chart with
-source-backed results or an explicit Not calculable state. Do not use the
-reference patterns for operational conclusions.
+Before a successful run, the four cards contain no numbers. With no source
+loaded, charts show illustrative layout fixtures. Once a source is loaded,
+charts wait for analysis. After a successful run, the Overview shows only
+source-backed results or an explicit Not calculable state.
 
 Upload Dataset opens input inspection; Data Quality opens validation review.
 Export and future analytical sections remain disabled. The Dataset selector
@@ -107,12 +110,15 @@ conclusions are produced.
 
 ## Inspect a source
 
-1. Click **Load Fictional Demo**, or open **Upload Dataset** and choose a synthetic
-   `.xlsx` or UTF-8 comma-delimited `.csv` with headers in row 1.
+1. Click **Load WVMC Synthetic Demo** to use the verified bundled workbook and
+   its documented visit mapping. **Load Fictional Demo** remains in Data input
+   for a small test source. You can also upload a compatible synthetic `.xlsx`
+   or UTF-8 comma-delimited `.csv` with headers in row 1.
 2. Review file hash, source dimensions, all sheets and suggested table roles.
 3. Select the appropriate sheet and inspect the source-to-canonical suggestions.
-4. Confirm the role and unambiguous field meanings only if supported by the source.
-   Leave the time basis unresolved unless it is explicitly documented.
+4. The WVMC demo's visit mapping is confirmed from its data dictionary. For
+   another source, confirm the role and unambiguous field meanings only if
+   supported by that source. Leave the time basis unresolved unless documented.
 5. Review each capability's structural state and outstanding requirements.
 6. Open Review Data Quality. Inspect missing/malformed values, duplicate diagnostics,
    independent timing eligibility and validation-aware capability states.
@@ -121,7 +127,7 @@ conclusions are produced.
 8. Click **Run Analysis** from Data input or Data Quality. The Overview shows
    source-derived metric cards, daily arrivals, and provider-wait points when
    inputs exist. Missing metrics display Not calculable and the reason.
-9. Use **Reset analysis** to return to preview while keeping the source and
+9. Use **Reset analysis** to return to an uncalculated view while keeping the source and
     mapping, or **Load another dataset** to replace the source. Navigation
     between pages keeps the current analysis during the browser session.
 
@@ -136,26 +142,29 @@ No uploaded source content is saved to disk. One file per browser session is
 retained in process memory for at most 30 minutes. Replacement, Clear session
 data, expiry, or a server restart discards it. A page refresh starts with an
 empty client view; any former server copy expires on its original deadline.
-The bundled fictional workbook is the only intentionally tracked demo dataset.
+The bundled fictional workbook and original synthetic WVMC workbook are the
+only intentionally tracked datasets. The WVMC source dictionary does not name
+a timezone; the analysis makes no timezone conversion. Its locked 69-to-23
+chief-complaint map remains unavailable and is not fabricated.
 The public prototype uses one process because sessions are in memory. It has
 no authentication, durable storage, multi-instance scaling, or clinical use.
 
 ## Professor testing workflow
 
 Open the [public prototype](https://ed-flow-intelligence-demo.onrender.com/)
-in a fresh browser session. Load Fictional Demo, confirm the ED visits mapping,
-review Data Quality, and run analysis. Expected values are 30 unique visits,
-10.00 visits/day, 6.0 minutes
-door-to-triage, 25.0 minutes door-to-provider, and 135.0 minutes total LOS.
-Daily arrivals should show 10 visits on each of three dates. Navigate to Data
-Quality and back, then Reset analysis. You can also upload the bundled fictional
-workbook manually and rerun it. Do not upload identifiable patient data.
+in a fresh browser session. Click **Load WVMC Synthetic Demo**, review the
+source and Data Quality, then click **Run Analysis**. Compare the cards, source
+charts, denominators, and staffing audit with the
+[reconciliation report](docs/wvmc-golden-reconciliation.md). Navigate to Data
+Quality and back, then Reset analysis. You can also load the small fictional
+demo or manually upload a compatible synthetic workbook. Do not upload
+identifiable patient data.
 
 Render's free service may sleep after inactivity; waking it takes time and
 clears in-memory sessions. Files uploaded to the service are not persisted.
 Export and the Flow, Capacity, LWBS, and Methodology sections remain disabled.
-The Dataset selector only identifies the current source. No WVMC golden values
-or staffing recommendations are claimed.
+The Dataset selector only identifies the current source. No staffing
+recommendations are generated.
 
 ## Source control
 

@@ -51,7 +51,7 @@ def _summary_card(label, value, hint):
     return html.Article([html.P(label), html.Strong(str(value)), html.Small(hint)], className='panel quality-card')
 
 
-def render_report(report, capabilities, source):
+def render_report(report, capabilities, source, analysis=None):
     if not report.mapping.confirmed:
         return html.Section([html.H2('Confirm this table before validation'),
             html.P('Open Data input, select the source table, and confirm its role and unambiguous field meanings. Parsing has not run.')], className='panel input-section')
@@ -118,6 +118,19 @@ def render_report(report, capabilities, source):
             ]),html.P(keys.gap_basis),
             html.Details([html.Summary('Observed gap details'),data_table(['After','Before','Missing hours'],[(g.after,g.before,str(g.missing_hours)) for g in keys.gaps[:20]])]),
         ], className='panel input-section'))
+    if analysis and analysis.table_name == report.table_name and analysis.staffing_audit:
+        audit = analysis.staffing_audit
+        parts.append(html.Section([
+            html.H2('WVMC hourly staffing reconciliation'),
+            data_table(['Source-backed check', 'Count / coverage'], [
+                ('Hourly staffing rows', f'{audit.source_rows:,}'),
+                ('Duplicate hourly keys', f'{audit.duplicate_hourly_keys:,}'),
+                ('Nominal missing hours inside observed span', f'{audit.nominal_missing_hours:,}'),
+                ('Unique visits with one hourly match', f'{audit.matched_visits:,} / {audit.unique_visits:,}'),
+            ]),
+            html.P('Source date and hour were cross-checked against date_hour_key. '
+                   'No visit rows were multiplied. Source timezone remains undocumented.'),
+        ], className='panel input-section'))
     parts.extend([
         html.Section([html.H2('Capability impact'),html.P('Source-wide readiness. Structural possibility is separate from validated input eligibility.'),
             data_table(['Capability','Structurally possible','Validation readiness','Eligible rows¹ / context'],[
@@ -154,8 +167,9 @@ def register_quality_callbacks(app):
                   Output('disposition-panel','style'),Output('semantic-context','data'),
                   Output('confirm-dispositions','value'),
                   Input('source-token','data'),Input('mapping-revision','data'),
-                  Input('semantic-revision','data'),Input('quality-table','value'))
-    def review(token, _, __, name):
+                  Input('semantic-revision','data'),Input('quality-table','value'),
+                  Input('analysis-revision','data'))
+    def review(token, _, __, name, ___):
         state = STORE.get(owner_id(), token)
         empty = html.Div([html.H2('No source to validate'), html.P('Use Upload Dataset to inspect and confirm a synthetic source first.')],className='panel input-empty')
         if not state:
@@ -166,7 +180,7 @@ def register_quality_callbacks(app):
         if report is None:
             return html.Div([html.H2('Table role is unresolved'),html.P('Select and confirm a role in Data input. No semantic meaning is inferred.')],className='panel input-section'),'',{'display':'none'},None,[]
         capabilities = detect_capabilities(state.source,mappings,reports)
-        rendered = render_report(report,capabilities,state.source)
+        rendered = render_report(report,capabilities,state.source,state.analysis)
         if not report.mapping.confirmed or 'disposition' not in dict(report.mapping.fields):
             return rendered,'',{'display':'none'},None,[]
         table = next(t for t in state.source.tables if t.name == name)

@@ -30,6 +30,7 @@ def quality_response(client,token):
         {'id':'mapping-revision','property':'data','value':1},
         {'id':'semantic-revision','property':'data','value':0},
         {'id':'quality-table','property':'value','value':'CSV table'},
+        {'id':'analysis-revision','property':'data','value':0},
     ])
 
 

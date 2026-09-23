@@ -1,12 +1,12 @@
 # Architecture and milestone boundary
 
-Milestones 1–3 are approved and visually locked. Milestone 4 adds the isolated
-WVMC profile, source-linked analytical populations, deterministic metrics and
-cardinality-safe hourly joins. Stop after Milestone 4 and obtain approval before
-golden reconciliation or dashboard integration. The Overview still consumes only
-preview fixtures.
+Milestones 1–4 and the functional integration gate are approved; their visual
+design remains locked. Milestone 5 reconciles the unchanged professor-supplied
+synthetic workbook to the WVMC profile, source-linked populations, deterministic
+metrics, and cardinality-safe hourly join. Overview results come from source
+rows through the confirmed mapping; no baseline number is embedded in the engine.
 
-## Required future pipeline
+## Source-backed pipeline
 
 Raw source → ingestion → explicit canonical schema mapping → validation →
 controlled transformation → deterministic analytics engine → metric results → UI.
@@ -16,10 +16,10 @@ medians, denominators, exclusions, joins, or business definitions. Future result
 contracts must carry denominator context, metric-specific exclusions,
 capability status, and audit references alongside values.
 
-`preview_fixtures.py` is a temporary presentation dependency. Remove its imports
-when real results are connected; do not reuse it as an analytics fallback.
-Golden expectations belong in separate test resources, never in the engine.
-Reconciliation cannot run until the original raw source is supplied.
+`preview_fixtures.py` contains only empty cards and clearly illustrative layout
+charts before a source is loaded. It is not an analytics fallback. Golden
+expectations are isolated in the reconciliation test and report. The raw source
+is bundled unchanged at `data/wvmc/WVMC_ED_Flow_Dataset.xlsx`.
 
 ## Validation and profiles
 
@@ -41,18 +41,17 @@ Each analytical result now preserves source hash/run/table, field mapping throug
 its validated report, profile version, counts, exclusion rows, denominator,
 semantic requirements and time-basis state. See `metric-engine.md`.
 
-## Roadmap after visual approval
+## Milestone record
 
 2. Raw ingestion and canonical schema — approved.
 3. Validation and capability engine — approved.
-4. Deterministic WVMC metrics — implemented, awaiting approval.
-5. Golden baseline reconciliation against the original raw workbook.
-6. Upload and explicit mapping.
-7. Flow, Capacity, and LWBS pages.
-8. Data Quality, Methodology, and audit.
-9. Alternate synthetic dataset and malformed-data tests.
-10. Public HTTPS deployment and professor browser test protocol.
+4. Deterministic WVMC metrics — approved.
+5. Golden baseline reconciliation against the original raw workbook — see
+   `wvmc-golden-reconciliation.md`.
+6. Upload, explicit mapping, Data Quality, and source-backed Overview — live.
+7. Flow, Capacity, LWBS, and Methodology pages — outside current scope.
 
-Hosting choice remains deferred. A single Python web service can serve Dash
-and uploaded synthetic-data analysis at one URL; production upload limits,
-retention, concurrency and configuration must be specified before deployment.
+The public Render service runs one Python process. Uploaded synthetic data is
+retained only in process memory for 30 minutes; the bundled WVMC workbook is a
+read-only project asset. The source timezone remains undocumented, so matching
+uses the original naive hour keys without conversion.

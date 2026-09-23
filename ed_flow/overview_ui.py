@@ -3,7 +3,6 @@ from dash import dcc, html
 
 from ed_flow.charts import arrivals_figure, demand_figure, load_figure, provider_wait_figure
 from ed_flow.metrics import MetricStatus
-from ed_flow.preview_fixtures import KPI_REFERENCES
 
 GRAPH_CONFIG = dict(displayModeBar=False, responsive=True, scrollZoom=False)
 PRIMARY_METRICS = (
@@ -64,7 +63,7 @@ def _format_value(result):
     if result.unit == 'visits/day':
         return f'{result.value:,.2f}'
     if result.unit == '%':
-        return f'{result.value:,.2f}'
+        return f'{result.value:,.3f}'
     return f'{result.value:,.1f}'
 
 
@@ -134,14 +133,38 @@ def analysis_charts(snapshot):
     ]
 
 
+def pending_source_charts():
+    reason = 'Run Analysis to calculate charts from the loaded source.'
+    return [
+        html.Article([
+            chart_header('01', 'When does demand build?', 'Eligible arrivals by observed source date'),
+            _unavailable(reason),
+        ], className='panel demand-panel'),
+        html.Article([
+            chart_header('02', 'How long did visits wait for a provider?', 'Valid arrival-to-provider timing'),
+            _unavailable(reason),
+        ], className='panel load-panel'),
+    ]
+
+
 def preview_notice():
     return [html.Span('i', className='info-icon'),
             html.Div([html.Strong('Visual preview — no analysis has been run. '),
-                      'Cards show supplied baseline references; charts show illustrative patterns, not WVMC findings.'])]
+                      'Cards await source analysis; charts show illustrative patterns, not WVMC findings.'])]
+
+
+def pending_source_notice(source):
+    from ed_flow.wvmc_source import is_wvmc_source
+    label = 'WVMC Synthetic Demo' if is_wvmc_source(source) else source.original_filename
+    return [html.Span('i', className='info-icon'),
+            html.Div([html.Strong(f'{label} loaded. '),
+                      'Confirm source meanings if needed, then run analysis. No results are displayed yet.'])]
 
 
 def analysis_notice(snapshot):
-    label = 'FICTIONAL DEMO DATA' if snapshot.filename == 'fictional_ed_demo.xlsx' else 'Uploaded source data'
+    from ed_flow.wvmc_source import WORKBOOK_SHA256
+    label = ('WVMC Synthetic Demo' if snapshot.source_hash == WORKBOOK_SHA256 else
+             'FICTIONAL DEMO DATA' if snapshot.filename == 'fictional_ed_demo.xlsx' else 'Uploaded source data')
     return [html.Span('i', className='info-icon'),
             html.Div([html.Strong(f'Analysis complete · {label}. '),
                       f'{snapshot.filename} · {snapshot.table_name} · {snapshot.profile_version}. '
@@ -154,9 +177,9 @@ def preview_status(source=None):
                 '' if source else 'amber')], className='status-row'),
         html.Div([html.Span('Analytics & validation'), html.Strong('Not run')], className='status-row'),
         html.Div([html.Span('Source time basis'), html.Strong('Unconfirmed')], className='status-row'),
-        html.Div([html.Span('Current milestone'), html.Strong('Functional integration' if source else '01 · Visual review')], className='status-row'),
+        html.Div([html.Span('Current milestone'), html.Strong('05 · Golden reconciliation')], className='status-row'),
         html.P('Source retained. Confirm its ED visits mapping and run analysis.' if source else
-               'Next: connect the raw source, map fields, and assess each analytical capability.',
+               'Load WVMC Synthetic Demo or upload a compatible synthetic source to begin.',
                className='status-next')]
 
 
@@ -169,13 +192,14 @@ def analysis_status(snapshot):
         html.P('Each measure uses its own valid population. Open Data Quality for field and timing details.', className='status-next')]
 
 
-def preview_observations():
-    return [html.Div([html.H2('Operational observations'), badge('Awaiting source data')], className='panel-title'),
+def preview_observations(source=None):
+    return [html.Div([html.H2('Operational observations'), badge('Awaiting analysis' if source else 'Awaiting source data')], className='panel-title'),
         html.Div([html.Span('01', className='observation-number'), html.Div([html.H3('A view of the whole journey'),
-            html.P('Arrival demand, provider waiting, departures, and boarding will be reviewed together once encounter-level data is connected.')])], className='observation'),
+            html.P('Arrival demand, provider waiting, departures, and boarding will be reviewed together after analysis.' if source else
+                   'Arrival demand, provider waiting, departures, and boarding will be reviewed together once encounter-level data is connected.')])], className='observation'),
         html.Div([html.Span('02', className='observation-number'), html.Div([html.H3('Every measure keeps its own denominator'),
             html.P('A chronology issue will exclude a visit only from the affected timing metric. Other valid measures remain usable.')])], className='observation'),
-        html.Div('No operational findings or staffing recommendations are generated in preview mode.', className='observation-footer')]
+        html.Div('No operational findings are shown until Run Analysis; no staffing recommendations are generated.', className='observation-footer')]
 
 
 def analysis_observations(snapshot):

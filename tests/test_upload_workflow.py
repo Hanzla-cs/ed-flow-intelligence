@@ -39,10 +39,12 @@ def test_real_upload_and_inspection_callbacks(filename):
         token = response['source-token']['data']
         assert response['source-upload']['contents'] is None
         assert 'TEST-001' not in result.get_data(as_text=True)
+        assert 'C:\\Users\\' not in result.get_data(as_text=True)
         inspection = invoke(client,'..source-summary.children',[
             {'id':'source-token','property':'data','value':token}])
         assert inspection.status_code == 200
         assert filename in inspection.get_data(as_text=True)
+        assert 'C:\\Users\\' not in inspection.get_data(as_text=True)
         with client.session_transaction() as cookie:
             owner = cookie['input_owner']
         source = STORE.get(owner,token).source

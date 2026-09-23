@@ -2,7 +2,7 @@
 import os
 import secrets
 from dash import Dash, html
-from ed_flow.preview_fixtures import KPI_REFERENCES
+from ed_flow.preview_fixtures import KPI_PLACEHOLDERS
 from ed_flow.input_ui import input_layout, owner_id, register_callbacks
 from ed_flow.overview_ui import (badge, metric, preview_charts, preview_notice,
     preview_observations, preview_status)
@@ -39,14 +39,14 @@ app.layout = html.Div([
         html.Main([
             html.Div([html.Div([html.P('ED FLOW INTELLIGENCE', className='eyebrow'), html.H1('Emergency Department Overview'), html.P('Wasatch Valley Medical Center', className='subtitle')]), html.Div([badge('12-month reference'), badge('Preview mode', 'amber')], id='heading-badges', className='heading-badges')], className='page-heading'),
             html.Div([
-                html.Div([html.Label('DATASET', htmlFor='dataset'), html.Select([html.Option('WVMC · Reference preview', value='preview')], id='dataset', **{'aria-label':'Dataset'})], className='dataset-control'),
+                html.Div([html.Label('DATASET', htmlFor='dataset'), html.Select([html.Option('No source selected', value='pending')], id='dataset', **{'aria-label':'Dataset'})], className='dataset-control'),
                 html.Div([html.Button('↑  Upload Dataset', id='open-data', title='Inspect an XLSX or CSV source'),
-                          html.Button('Load Fictional Demo', id='load-demo-overview', title='Load 30 clearly fictional ED visits'),
+                          html.Button('Load WVMC Synthetic Demo', id='load-wvmc-overview', title='Load the verified simulated WVMC source workbook'),
                           html.Button('Reset analysis', id='reset-analysis', style={'display':'none'}),
                           html.Button('↓  Export Summary', disabled=True, className='primary-button', title='Export is not available in this integration gate')], className='actions'),
             ], className='toolbar'),
             html.Div(preview_notice(), id='overview-notice', className='preview-notice', role='status'),
-            html.Div([metric(item) for item in KPI_REFERENCES], id='kpi-grid', className='metrics-grid'),
+            html.Div([metric(item) for item in KPI_PLACEHOLDERS], id='kpi-grid', className='metrics-grid'),
             html.Div(preview_charts(), id='charts-grid', className='charts-grid'),
             html.Div([
                 html.Section(preview_observations(), id='overview-observations', className='panel observations'),

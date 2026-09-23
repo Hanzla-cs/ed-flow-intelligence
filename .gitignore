@@ -16,6 +16,9 @@ data/*
 !data/demo/
 data/demo/*
 !data/demo/fictional_ed_demo.xlsx
+!data/wvmc/
+data/wvmc/*
+!data/wvmc/WVMC_ED_Flow_Dataset.xlsx
 *.parquet
 artifacts/
 *.log

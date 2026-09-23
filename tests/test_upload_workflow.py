@@ -24,8 +24,9 @@ def upload(client,path):
     return invoke(client,'..source-token.data',[
         {'id':'source-upload','property':'contents','value':contents},
         {'id':'clear-source','property':'n_clicks','value':0},
-        {'id':'load-demo-overview','property':'n_clicks','value':0},
-        {'id':'load-demo','property':'n_clicks','value':0}],
+        {'id':'load-demo','property':'n_clicks','value':0},
+        {'id':'load-wvmc-overview','property':'n_clicks','value':0},
+        {'id':'load-wvmc','property':'n_clicks','value':0}],
         [{'id':'source-upload','property':'filename','value':path.name}])
 
 
@@ -65,8 +66,9 @@ def test_failed_upload_does_not_leave_stale_source_active():
         bad = invoke(client,'..source-token.data',[
             {'id':'source-upload','property':'contents','value':'data:text/csv;base64,@@@'},
             {'id':'clear-source','property':'n_clicks','value':0},
-            {'id':'load-demo-overview','property':'n_clicks','value':0},
-            {'id':'load-demo','property':'n_clicks','value':0}],
+            {'id':'load-demo','property':'n_clicks','value':0},
+            {'id':'load-wvmc-overview','property':'n_clicks','value':0},
+            {'id':'load-wvmc','property':'n_clicks','value':0}],
             [{'id':'source-upload','property':'filename','value':'bad.csv'}])
         assert bad.status_code == 200
         assert bad.get_json()['response']['source-token']['data'] is None

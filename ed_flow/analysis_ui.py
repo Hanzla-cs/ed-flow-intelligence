@@ -4,9 +4,10 @@ from dash import Input, Output, State, ctx, html, no_update
 from ed_flow.analysis import run_analysis
 from ed_flow.input_ui import STORE, owner_id
 from ed_flow.overview_ui import (analysis_cards, analysis_charts, analysis_notice,
-    analysis_observations, analysis_status, badge, metric, preview_charts,
-    preview_notice, preview_observations, preview_status)
-from ed_flow.preview_fixtures import KPI_REFERENCES
+    analysis_observations, analysis_status, badge, metric, pending_source_charts,
+    pending_source_notice, preview_charts, preview_notice, preview_observations, preview_status)
+from ed_flow.preview_fixtures import KPI_PLACEHOLDERS
+from ed_flow.wvmc_source import WORKBOOK_SHA256
 
 
 def _mapping_for(state, selected):
@@ -92,20 +93,27 @@ def register_analysis_callbacks(app):
         state = STORE.get(owner_id(), token)
         snapshot = state.analysis if state else None
         if snapshot is None:
-            return ([metric(item) for item in KPI_REFERENCES], preview_charts(),
-                preview_notice(), [badge('12-month reference'), badge('Preview mode', 'amber')],
-                [html.Option('WVMC · Reference preview', value='preview', selected=True)],
+            loaded = state is not None
+            wvmc = loaded and state.source.sha256 == WORKBOOK_SHA256
+            return ([metric(item) for item in KPI_PLACEHOLDERS],
+                pending_source_charts() if loaded else preview_charts(),
+                pending_source_notice(state.source) if loaded else preview_notice(),
+                [badge('WVMC Synthetic Demo' if wvmc else 'Source loaded' if loaded else '12-month reference'),
+                 badge('Awaiting analysis' if loaded else 'Preview mode', 'amber')],
+                [html.Option('WVMC Synthetic Demo' if wvmc else state.source.original_filename if loaded
+                             else 'No source selected', value='pending', selected=True)],
                 [html.Span(className='dot cyan'), 'SOURCE LOADED' if state else 'DESIGN PREVIEW'],
                 state.source.original_filename if state else 'Built for operational clarity.',
-                preview_observations(), preview_status(state.source if state else None),
+                preview_observations(state.source if state else None), preview_status(state.source if state else None),
                 [html.Span('Operational decision support only · Synthetic university project'),
-                 html.Span('ED Flow Intelligence / Preview 0.1')],
+                 html.Span('ED Flow Intelligence / Source review' if loaded else 'ED Flow Intelligence / Preview 0.1')],
                 '↑  Load another dataset' if state else '↑  Upload Dataset',
                 {'display':'none'}, 'metrics-grid')
         demo = snapshot.filename == 'fictional_ed_demo.xlsx'
+        wvmc = snapshot.source_hash == WORKBOOK_SHA256
         return (analysis_cards(snapshot), analysis_charts(snapshot), analysis_notice(snapshot),
-            [badge(snapshot.profile_version), badge('FICTIONAL DEMO DATA' if demo else 'Analyzed source')],
-            [html.Option(f'{snapshot.filename} · {snapshot.table_name}', value='analysis', selected=True)],
+            [badge(snapshot.profile_version), badge('WVMC Synthetic Demo' if wvmc else 'FICTIONAL DEMO DATA' if demo else 'Analyzed source')],
+            [html.Option('WVMC Synthetic Demo' if wvmc else f'{snapshot.filename} · {snapshot.table_name}', value='analysis', selected=True)],
             [html.Span(className='dot cyan'), 'ANALYSIS READY'],
             f'{snapshot.filename} · {snapshot.profile_version}',
             analysis_observations(snapshot), analysis_status(snapshot),

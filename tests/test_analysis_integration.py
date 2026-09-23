@@ -35,10 +35,22 @@ def source(client, content, filename, *, demo=False):
     result = invoke(client, '..source-token.data...', {
         ('source-upload', 'contents'): contents,
         ('clear-source', 'n_clicks'): 0,
-        ('load-demo-overview', 'n_clicks'): int(demo),
-        ('load-demo', 'n_clicks'): 0,
+        ('load-demo', 'n_clicks'): int(demo),
+        ('load-wvmc-overview', 'n_clicks'): 0,
+        ('load-wvmc', 'n_clicks'): 0,
     }, states={('source-upload', 'filename'): filename},
-        changed='load-demo-overview.n_clicks' if demo else 'source-upload.contents')
+        changed='load-demo.n_clicks' if demo else 'source-upload.contents')
+    return result['source-token']['data']
+
+
+def wvmc_source(client):
+    result = invoke(client, '..source-token.data...', {
+        ('source-upload', 'contents'): None,
+        ('clear-source', 'n_clicks'): 0,
+        ('load-demo', 'n_clicks'): 0,
+        ('load-wvmc-overview', 'n_clicks'): 1,
+        ('load-wvmc', 'n_clicks'): 0,
+    }, states={('source-upload', 'filename'): None}, changed='load-wvmc-overview.n_clicks')
     return result['source-token']['data']
 
 
@@ -112,7 +124,8 @@ def test_demo_upload_run_and_preview_transition():
         token = source(client, DEMO.read_bytes(), DEMO.name, demo=True)
         table = 'FICTIONAL DEMO VISITS'
         preview = overview(client, token)
-        assert '36,011' in str(preview['kpi-grid'])
+        assert '36,011' not in str(preview['kpi-grid'])
+        assert 'Awaiting source' in str(preview['kpi-grid'])
         confirm(client, token, table)
         ready = invoke(client, '..run-analysis.disabled...', {
             ('source-token', 'data'): token, ('mapping-revision', 'data'): 1,
@@ -206,8 +219,54 @@ def test_incomplete_source_keeps_supported_results_and_reset_clears_state():
         reset_revision = execute(client, token, 'CSV table', reset=True, revision=revision)
         assert STORE.get(owner(client), token).analysis is None
         reset_view = overview(client, token, reset_revision)
-        assert '36,011' in str(reset_view['kpi-grid'])
-        assert card_value(reset_view, 0) == '36,011'
+        assert '36,011' not in str(reset_view['kpi-grid'])
+        assert card_value(reset_view, 0) == '—'
         assert 'fictional_incomplete.csv' in str(reset_view['overview-analysis-status'])
         assert 'Not connected' not in str(reset_view['overview-analysis-status'])
+        STORE.clear(owner(client))
+
+
+def test_verified_wvmc_demo_uses_raw_source_for_overview_and_quality():
+    with app.server.test_client() as client:
+        client.get('/')
+        token = wvmc_source(client)
+        state = STORE.get(owner(client), token)
+        assert state.source.original_filename == 'WVMC_ED_Flow_Dataset.xlsx'
+        assert next(mapping for mapping in state.mappings if mapping.table_name == 'ED_Visits').confirmed
+        mapping_view = invoke(client, '..mapping-preview.children...', {
+            ('role-selector', 'value'): 'visits', ('table-selector', 'value'): 'ED_Visits',
+            ('source-token', 'data'): token,
+        }, changed='table-selector.value')
+        assert 'provider_datetime' in str(mapping_view['mapping-preview'])
+        assert 'esi' in str(mapping_view['mapping-preview'])
+        ready = invoke(client, '..run-analysis.disabled...', {
+            ('source-token', 'data'): token, ('mapping-revision', 'data'): 0,
+            ('semantic-revision', 'data'): 0, ('table-selector', 'value'): 'ED_Visits',
+            ('quality-table', 'value'): 'ED_Visits',
+        }, changed='source-token.data')
+        assert ready['run-analysis']['disabled'] is False
+        pending = overview(client, token)
+        assert '36,011' not in str(pending['kpi-grid'])
+        assert 'Illustrative fixture' not in str(pending['charts-grid'])
+        revision = execute(client, token, 'ED_Visits')
+        view = overview(client, token, revision)
+        assert [card_value(view, i) for i in range(5)] == ['36,011', '98.66', '8.9', '34.0', '208.4']
+        assert '2.646' in str(view['kpi-grid']) and '21.330' in str(view['kpi-grid'])
+        assert 'WVMC Synthetic Demo' in str(view['heading-badges'])
+        assert 'Illustrative fixture' not in str(view['charts-grid'])
+        assert 'FICTIONAL DEMO DATA' not in str(view)
+        arrivals = component(view['charts-grid']['children'], 'demand-chart')['props']['figure']['data'][0]
+        assert sum(arrivals['y']) == 36011
+        waits = component(view['charts-grid']['children'], 'load-chart')['props']['figure']['data'][0]
+        assert len(waits['x']) == 34983
+        quality = invoke(client, '..quality-report.children...', {
+            ('source-token', 'data'): token, ('mapping-revision', 'data'): 0,
+            ('semantic-revision', 'data'): 0, ('quality-table', 'value'): 'ED_Visits',
+            ('analysis-revision', 'data'): revision,
+        }, changed='analysis-revision.data')
+        assert '36,119' in str(quality['quality-report'])
+        assert '108' in str(quality['quality-report'])
+        assert 'WVMC hourly staffing reconciliation' in str(quality['quality-report'])
+        assert '8,760' in str(quality['quality-report'])
+        assert '36,011 / 36,011' in str(quality['quality-report'])
         STORE.clear(owner(client))

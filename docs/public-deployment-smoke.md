@@ -28,12 +28,27 @@ SameSite cookies and leaves debug mode off. No disk or database is needed.
 
 ## Public acceptance status
 
-GitHub and Render deployment are pending account reconnection. Do not record
-a public URL, production Python version, or public-browser result until the
-live service and its build logs verify them. After deployment, perform the
-full clean-session workflow in `docs/public-deployment-request.txt`, including
-manual workbook and incomplete CSV uploads, navigation, reset, mobile viewport,
-and console/traceback review. Tag only after this acceptance passes.
+The private GitHub repository is
+https://github.com/Hanzla-cs/ed-flow-intelligence. Render deployed its `main`
+branch to https://ed-flow-intelligence-demo.onrender.com/ on 2026-09-23. The
+first build succeeded, Gunicorn served a successful `/` health check, and the
+Render build log reported Python 3.12.8 from `PYTHON_VERSION`.
+
+A fresh public browser tab loaded Overview and the bundled fictional demo.
+After confirming the visits mapping and reviewing Data Quality, Run Analysis
+showed 30 unique visits, 10.00 visits/day, 6.0-minute door-to-triage,
+25.0-minute door-to-provider, and 135.0-minute LOS. Both source-backed charts
+rendered. Navigating to Data Quality and back retained the calculated values;
+Reset analysis returned to preview while retaining the source.
+
+Manual upload of `data/demo/fictional_ed_demo.xlsx` produced the same five
+values. An ignored two-row fictional CSV with visit ID, arrival, and triage
+fields produced 2 visits, 1.00 visits/day, and 6.0-minute triage; missing
+provider and departure fields showed Not calculable with explicit reasons.
+Analyzed pages contained no preview metric values, traceback, or local Windows
+path; browser console logs had no errors. Refresh returned to an empty client
+preview, and Clear session data removed the active source. At a 390-pixel
+viewport the Overview remained usable with no document-width overflow.
 
 ## Known limits
 

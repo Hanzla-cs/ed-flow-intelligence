@@ -3,7 +3,7 @@
 Emergency Department operations prototype for Wasatch Valley Medical Center.
 The browser workflow connects source upload, field mapping, validation,
 deterministic WVMC v1 metrics, and source-backed Overview charts.
-**Public prototype URL:** pending first Render deployment.
+**Public prototype URL:** https://ed-flow-intelligence-demo.onrender.com/
 Use synthetic or de-identified data only. The original WVMC raw workbook has
 not been supplied, and golden WVMC reconciliation has not started.
 
@@ -142,9 +142,10 @@ no authentication, durable storage, multi-instance scaling, or clinical use.
 
 ## Professor testing workflow
 
-After the public URL is published, open it in a fresh browser session. Load
-Fictional Demo, confirm the ED visits mapping, review Data Quality, and run
-analysis. Expected values are 30 unique visits, 10.00 visits/day, 6.0 minutes
+Open the [public prototype](https://ed-flow-intelligence-demo.onrender.com/)
+in a fresh browser session. Load Fictional Demo, confirm the ED visits mapping,
+review Data Quality, and run analysis. Expected values are 30 unique visits,
+10.00 visits/day, 6.0 minutes
 door-to-triage, 25.0 minutes door-to-provider, and 135.0 minutes total LOS.
 Daily arrivals should show 10 visits on each of three dates. Navigate to Data
 Quality and back, then Reset analysis. You can also upload the bundled fictional
@@ -158,10 +159,7 @@ or staffing recommendations are claimed.
 
 ## Source control
 
-Local Git commits preserve environment setup, Overview, ingestion, input UI,
-validation, metric engine, and functional integration history. `main` contains
-the tested deployment preparation; milestone branches remain available locally.
-The machine has a Git author name but no configured email, so milestone
-commits use command-scoped `ED Flow Project <ed-flow@localhost>` (no global
-identity changes). Set an appropriate author identity before publishing.
-No remote, GitHub push, or deployment has been performed.
+The private [GitHub repository](https://github.com/Hanzla-cs/ed-flow-intelligence)
+preserves the environment setup, Overview, ingestion, input UI, validation,
+metric engine, and functional integration history. `main` deploys to the
+Render prototype. Milestone branches remain available locally.

@@ -1,9 +1,10 @@
 # ED Flow Intelligence
 
 Emergency Department operations prototype for Wasatch Valley Medical Center.
-**Milestone 3: validation and data quality; awaiting approval.**
-Milestones 1 and 2 are approved and their visual design is locked. The Overview
-remains a reference preview. Uploads can be inspected and validated, but no ED analytics run.
+**Milestone 4: WVMC rules and deterministic metric engine; awaiting approval.**
+Milestones 1–3 and their interfaces are approved. The Overview remains a
+reference preview. The new analytical engine is callable Python code and is
+not yet connected to the upload UI or dashboard.
 No original WVMC raw workbook has been supplied.
 
 ## Local preview
@@ -75,6 +76,12 @@ dependencies were not upgraded. See [input-layer documentation](docs/input-layer
 - `ed_flow/quality_ui.py`, `assets/quality.css`: Data Quality review and compact disposition mapper.
 - `tests/test_validation.py`, `tests/test_quality_workflow.py`: validation and UI endpoint tests.
 - `docs/validation-engine.md`, `docs/milestone-3.md`: rules, audit model and verification record.
+- `ed_flow/wvmc_profile.py`: isolated, versioned WVMC rules.
+- `ed_flow/populations.py`: source-row-linked analytical populations.
+- `ed_flow/metrics.py`: ten deterministic metrics and structured audit results.
+- `ed_flow/staffing.py`: cardinality-safe hourly join and capacity primitives.
+- `tests/test_wvmc_metrics.py`, `tests/test_wvmc_golden.py`: fictional metric tests and pending real-source reconciliation.
+- `docs/metric-engine.md`, `docs/milestone-4.md`: definitions, limits and completion record.
 
 ## Preview contract
 
@@ -103,10 +110,11 @@ conclusions are produced.
 8. If disposition is mapped, assign exact source codes to their meanings using the
    source dictionary and explicitly confirm. Unselected / Unknown values stay unresolved.
 
-Validation never removes rows, imputes, calculates ED rates/medians or applies
-WVMC-specific rules. A bad triage timestamp does not invalidate provider or LOS
-eligibility. The full suite currently passes **73 tests**. No dependencies were
-added or upgraded for Milestone 3.
+The generic validation layer never removes rows or applies WVMC rules. A bad
+triage timestamp does not invalidate provider or LOS eligibility. The isolated
+WVMC engine can calculate ten metrics from confirmed, validated input; its
+fictional test results never populate the UI. The full suite currently reports
+**103 passed, 1 skipped**. No dependencies were added or upgraded for Milestone 4.
 
 No source content is saved to disk. One file per browser session is retained
 in process memory, for at most 30 minutes. Replacement, Clear session data,
@@ -117,8 +125,9 @@ a local, single-process prototype, not a production multi-worker upload service.
 ## Source control
 
 Local Git initialized; commits separate environment setup, Overview, ingestion,
-input UI, and validation. Current milestone branch: `feat/validation-quality-engine`,
-created from the approved `feat/data-ingestion-schema` history without rewriting it.
+input UI, validation, and the WVMC engine. Current milestone branch:
+`feat/wvmc-metric-engine`, created from the approved Milestone 3 history
+without rewriting it.
 The machine has a Git author name but no configured email, so milestone
 commits use command-scoped `ED Flow Project <ed-flow@localhost>` (no global
 identity changes). Set an appropriate author identity before publishing.

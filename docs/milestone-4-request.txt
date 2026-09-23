@@ -1,0 +1,507 @@
+Milestone 3 is approved.
+
+Preserve the approved Overview, Data Input, and Data Quality interfaces.
+
+Proceed ONLY with MILESTONE 4:
+
+WVMC RULE PROFILE + DETERMINISTIC METRIC ENGINE
+
+Create a new branch before implementation:
+
+feat/wvmc-metric-engine
+
+Do NOT begin golden WVMC reconciliation unless the actual raw WVMC source dataset becomes available.
+
+==================================================
+MILESTONE 4 OBJECTIVE
+==================================================
+
+Build the authoritative analytics layer.
+
+Architecture:
+
+immutable raw source
+→ confirmed mapping
+→ validation / quality flags
+→ source-specific WVMC rule profile
+→ analytical populations
+→ deterministic metric calculations
+→ MetricResult objects
+
+Visualization remains downstream.
+
+Charts must not calculate authoritative metrics.
+
+==================================================
+1. CRITICAL RULE
+==================================================
+
+The metric engine must consume validated / derived analytical data.
+
+It must NEVER:
+
+- infer missing semantics
+- silently clean raw values
+- modify source data
+- define denominators inside chart code
+- use hard-coded WVMC answers as production results
+
+The known WVMC values are test expectations only.
+
+==================================================
+2. WVMC SOURCE PROFILE
+==================================================
+
+Implement an explicit WVMC profile isolated from generic behavior.
+
+The WVMC profile may define only rules already established in the professor-ready analysis.
+
+Include:
+
+A. Exact duplicate policy
+- exact duplicate rows are removable for the WVMC analytical population
+- retain duplicate audit information
+- do not erase lineage
+
+B. Age rule
+- age = 999 is invalid for age-based analysis only
+- those visits remain eligible for other analyses
+
+C. Payer normalization
+- Self Pay → Self-Pay
+- analytical copy only
+- raw value preserved
+
+D. Chief complaint mapping
+- support the locked WVMC mapping structure
+- raw complaint preserved
+- mapped analytical category separate
+- do not invent mappings that are not already documented
+
+If the exact 69→23 mapping is not available in project files, create the framework but DO NOT fabricate the mappings.
+
+E. Missingness
+- preserve missing ESI
+- preserve missing triage timestamps
+- do not globally delete incomplete records
+
+F. High waits / LOS
+- retain valid high values
+- no arbitrary capping or trimming
+
+G. Structural missingness
+- missing provider timestamp for confirmed LWBS may be treated according to the locked WVMC rule only after disposition semantics are explicitly resolved
+
+H. Timezone
+- remain unresolved unless source documentation confirms it
+
+==================================================
+3. ANALYTICAL POPULATION MODEL
+==================================================
+
+Create explicit analytical-population builders.
+
+Examples:
+
+all_unique_visits
+valid_arrival_visits
+valid_triage_visits
+provider_seen_visits
+valid_provider_wait_visits
+valid_los_visits
+admitted_visits
+valid_boarding_visits
+age_analysis_visits
+staffing_joined_visits
+
+Do not rely on one global cleaned dataframe.
+
+A record can belong to one population and not another.
+
+Every population builder must be deterministic and testable.
+
+==================================================
+4. METRIC RESULT CONTRACT
+==================================================
+
+Every authoritative metric must return a structured result containing at minimum:
+
+metric_id
+display_name
+status
+value
+unit
+numerator if applicable
+denominator if applicable
+valid_n
+excluded_n
+population_name
+required_fields
+rules_applied
+warning / note
+source profile version
+
+Use one consistent MetricResult model.
+
+A result must be able to represent:
+
+calculated
+calculated_with_warnings
+not_calculable
+no_valid_observations
+blocked
+
+Do not confuse these with capability statuses or validation severities.
+
+==================================================
+5. CORE METRICS
+==================================================
+
+Implement deterministic functions for:
+
+A. Unique visits
+After WVMC exact-duplicate removal policy.
+
+B. Average visits/day
+
+Important:
+- denominator is the inclusive observed calendar span
+- do not hard-code 365
+- if date span cannot be established, return not_calculable
+
+C. LWBS count and rate
+
+Requires:
+- explicitly resolved disposition semantics
+
+Rate:
+LWBS visits / eligible unique visits
+
+D. Admission count and rate
+
+Requires:
+- explicitly resolved admitted disposition semantics
+
+E. Median door-to-triage
+
+Use only visits valid for that metric.
+
+F. Median door-to-provider
+
+Use provider-seen visits with valid provider timing.
+
+G. Median total ED LOS
+
+Use valid arrival/departure timing.
+
+H. Median admitted boarding
+
+Requires:
+- admitted semantic mapping
+- valid disposition decision timestamp
+- valid departure timestamp
+- valid boarding chronology
+
+Do not calculate other metrics yet unless required as primitives.
+
+==================================================
+6. STAFFING / CAPACITY DERIVED FIELDS
+==================================================
+
+Build deterministic primitives for:
+
+hour_start join key
+hourly arrivals
+providers_on_duty
+arrivals_per_provider
+rn_shortfall
+bed availability at disposition-decision hour
+
+Do not create the final dashboard relationships yet.
+
+Join rules must:
+
+- preserve visit row count
+- detect duplicate staffing keys
+- fail safely if staffing keys are not unique
+- report join coverage
+- never silently multiply visit rows
+
+==================================================
+7. WVMC PROVIDER LOAD BANDS
+==================================================
+
+Implement only in the WVMC profile:
+
+≤1.0
+>1.0–1.33
+>1.33–2.0
+>2.0
+
+Display wording for the highest band must be:
+
+>2.0 arrivals/provider
+
+Do not apply these bands to generic datasets automatically.
+
+==================================================
+8. WVMC BED AVAILABILITY BANDS
+==================================================
+
+Implement only in the WVMC profile:
+
+0
+1–3
+4–7
+8+
+
+Do not apply these bands generically.
+
+==================================================
+9. BOARDING JOIN RULE
+==================================================
+
+For admitted boarding / bed-availability analysis:
+
+join bed availability using the valid disposition-decision hour.
+
+If the disposition decision timestamp is invalid:
+
+exclude that visit only from the bed-availability/boarding join that requires it.
+
+Do not remove it from unrelated metrics.
+
+==================================================
+10. AUDIT LINEAGE
+==================================================
+
+Every metric calculation must expose:
+
+source population
+starting row count
+duplicate policy
+quality exclusions
+semantic requirements
+valid n
+excluded n
+final denominator
+
+For example, the future provider-wait result should be able to explain:
+
+all unique visits
+→ provider-seen population
+→ invalid provider timing excluded
+→ final valid n
+
+Do not encode explanation only as prose.
+
+Keep machine-readable lineage.
+
+==================================================
+11. NO HARDCODED PRODUCTION VALUES
+==================================================
+
+These values are KNOWN EXPECTATIONS only:
+
+36,119 raw rows
+108 exact duplicate rows
+36,011 unique visits
+98.66 visits/day
+953 LWBS
+2.646% LWBS
+7,681 admitted
+21.330% admitted
+8.9 min triage
+34.0 min provider wait
+208.4 min LOS
+82.8 min boarding
+8,760 staffing rows
+36,011/36,011 staffing coverage
+
+Do NOT put those values inside production metric functions.
+
+They may exist only in:
+
+- test expectations
+- documentation
+- preview fixtures that are clearly isolated
+
+==================================================
+12. RAW WVMC DATA ABSENT BEHAVIOR
+==================================================
+
+If the actual raw WVMC source workbook is still unavailable:
+
+- do not fabricate it
+- do not reconstruct patient-level rows from aggregates
+- do not claim baseline reconciliation
+- build the engine against tiny fictional fixtures
+- create skipped/pending golden tests that clearly explain the missing source requirement
+
+The UI may continue showing reference-preview values exactly as it does now.
+
+Do not connect preview fixtures to the real metric engine.
+
+==================================================
+13. TEST FIXTURES
+==================================================
+
+Create tiny fictional fixtures for metric behavior.
+
+Test at minimum:
+
+A. exact duplicate removal under WVMC profile
+B. repeated ID that is not an exact duplicate
+C. age=999 excluded only from age analysis
+D. payer normalization without raw mutation
+E. LWBS count/rate with explicit semantic mapping
+F. admission count/rate
+G. door-to-triage median
+H. door-to-provider median
+I. total LOS median
+J. boarding median
+K. invalid triage does not affect provider/LOS metric
+L. invalid provider timing does not affect LOS
+M. invalid boarding timing does not affect LOS
+N. high but valid wait retained
+O. missing provider time for confirmed LWBS handled per WVMC policy
+P. average visits/day uses observed inclusive date span
+Q. duplicate staffing key fails safely
+R. staffing join does not multiply visits
+S. staffing join coverage calculated correctly
+T. provider-load bands use exact WVMC cut points
+U. bed bands use exact WVMC cut points
+V. raw tables unchanged after all analytics
+
+==================================================
+14. GOLDEN TEST PLACEHOLDER
+==================================================
+
+Create a clearly isolated golden reconciliation test module.
+
+If the true raw WVMC dataset is absent:
+
+skip it with an explicit reason such as:
+
+"Raw WVMC source dataset not available; golden reconciliation deferred."
+
+Do not make the test pass using preview data.
+
+==================================================
+15. UI WORK
+==================================================
+
+Do NOT build new dashboard pages for Milestone 4.
+
+Do not visually redesign Overview.
+
+Do not connect preview cards to fictional fixture calculations.
+
+You MAY add small internal/debug tooling if necessary, but it must not degrade the professor-facing interface.
+
+The point of Milestone 4 is analytics correctness.
+
+==================================================
+16. SMALL-CELL RULE
+==================================================
+
+Prepare the WVMC subgroup rule:
+
+Cells with n < 30 are flagged for limited interpretation.
+
+Do not build subgroup/fairness analysis yet.
+
+Keep this rule isolated for the later subgroup milestone.
+
+==================================================
+17. VERSIONING
+==================================================
+
+Give the WVMC profile an explicit version, for example:
+
+wvmc_v1
+
+Metric results should record that version.
+
+==================================================
+18. DEPENDENCIES
+==================================================
+
+Prefer no new dependencies.
+
+Use existing:
+
+Python 3.12.8
+pandas
+numpy
+Dash
+Plotly
+pytest
+openpyxl
+
+Add nothing unless necessary.
+
+==================================================
+19. GIT
+==================================================
+
+Create branch:
+
+feat/wvmc-metric-engine
+
+Use logical commits.
+
+Do not commit:
+
+uploaded datasets
+preview exports
+.venv
+cache files
+secrets
+
+Working tree must be clean at completion.
+
+==================================================
+20. ACCEPTANCE CRITERIA
+==================================================
+
+Milestone 4 is complete only when:
+
+1. WVMC rules are isolated from generic rules.
+2. Raw data remains immutable.
+3. Exact-duplicate removal is WVMC-specific.
+4. Metric-specific analytical populations exist.
+5. MetricResult contract is implemented.
+6. Unique-visit calculation is deterministic.
+7. Visits/day uses actual observed date span.
+8. LWBS/admission require explicit semantics.
+9. Triage/provider/LOS medians use independent eligibility.
+10. Boarding requires admitted semantics + valid boarding timing.
+11. Staffing joins cannot silently multiply rows.
+12. Provider-load and bed bands are WVMC-only.
+13. Audit lineage is machine-readable.
+14. No production metric is hard-coded to known WVMC results.
+15. Fictional fixture tests pass.
+16. Previous Milestone 1–3 tests still pass.
+17. Golden reconciliation is skipped honestly if raw data is absent.
+18. Approved UI remains unchanged.
+19. Application runs without traceback.
+20. Working tree is clean.
+
+STOP after Milestone 4.
+
+Do not begin golden reconciliation or dashboard integration automatically.
+
+Report:
+
+- branch
+- files created/changed
+- WVMC profile rules implemented
+- analytical populations implemented
+- MetricResult structure
+- staffing join behavior
+- exact test results
+- golden-test status
+- unresolved source-data requirements
+
+Then wait for approval.

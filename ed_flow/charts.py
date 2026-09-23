@@ -1,4 +1,4 @@
-"""Display pre-specified preview series. No authoritative metric calculations."""
+"""Render preview or supplied analytical series; never define metrics here."""
 import plotly.graph_objects as go
 from ed_flow import preview_fixtures as fixture
 
@@ -34,4 +34,28 @@ def load_figure():
     style(fig)
     fig.update_layout(margin=dict(l=42,r=20,t=20,b=50), yaxis=dict(range=[0,65],dtick=20))
     fig.update_xaxes(title=dict(text='Arrivals per provider per hour · illustrative bands',font_size=10))
+    return fig
+
+
+def arrivals_figure(points):
+    """Display precomputed daily arrival counts from an analysis snapshot."""
+    fig = go.Figure(go.Bar(
+        x=[point.date for point in points], y=[point.count for point in points],
+        marker_color='#2aa99f', marker_line_width=0,
+        hovertemplate='%{x}<br>%{y} eligible arrivals<extra></extra>'))
+    style(fig)
+    fig.update_layout(bargap=.34, yaxis=dict(rangemode='tozero', dtick=1))
+    fig.update_xaxes(type='category', title=dict(text='Observed source calendar date', font_size=10))
+    return fig
+
+
+def provider_wait_figure(points):
+    """Display precomputed eligible visit waits, keyed only by source row."""
+    fig = go.Figure(go.Scatter(
+        x=[point.source_row for point in points], y=[float(point.minutes) for point in points],
+        mode='markers', marker=dict(color='#a7c9f4', size=8, opacity=.82),
+        hovertemplate='Source row %{x}<br>%{y:.1f} min provider wait<extra></extra>'))
+    style(fig)
+    fig.update_layout(yaxis=dict(rangemode='tozero'))
+    fig.update_xaxes(title=dict(text='Source row · valid provider timing only', font_size=10))
     return fig

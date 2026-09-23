@@ -5,12 +5,14 @@ from time import monotonic
 
 from ed_flow.ingestion import RawSource
 from ed_flow.mapping import CanonicalMapping
+from ed_flow.analysis import AnalysisSnapshot
 
 
 @dataclass(frozen=True)
 class InspectionSession:
     source: RawSource
     mappings: tuple[CanonicalMapping, ...] = ()
+    analysis: AnalysisSnapshot | None = None
 
 
 class SessionStore:
@@ -59,7 +61,27 @@ class SessionStore:
                 raise ValueError('Table mapping changed. Review the current field meanings before saving categories.')
             mappings = tuple(m for m in state.mappings if m.table_name != mapping.table_name) + (mapping,)
             deadline, _ = self._items[owner]
-            self._items[owner] = (deadline, replace(state, mappings=mappings))
+            self._items[owner] = (deadline, replace(state, mappings=mappings,
+                analysis=state.analysis if mappings == state.mappings else None))
+
+    def save_analysis(self, owner, token, analysis, expected_mappings):
+        with self._lock:
+            state = self.get(owner, token)
+            if state is None or state.mappings != expected_mappings:
+                raise ValueError('Source or mapping changed. Review the current table before running analysis.')
+            if (analysis.source_hash != state.source.sha256 or analysis.ingestion_run_id != token or
+                    analysis.mapping not in state.mappings):
+                raise ValueError('Analysis does not match the current confirmed source mapping.')
+            deadline, _ = self._items[owner]
+            self._items[owner] = (deadline, replace(state, analysis=analysis))
+
+    def reset_analysis(self, owner, token):
+        with self._lock:
+            state = self.get(owner, token)
+            if state is None:
+                raise ValueError('Session expired. Upload the source again.')
+            deadline, _ = self._items[owner]
+            self._items[owner] = (deadline, replace(state, analysis=None))
 
     def clear(self, owner):
         with self._lock:

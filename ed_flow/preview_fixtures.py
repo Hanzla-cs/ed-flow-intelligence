@@ -1,6 +1,6 @@
-"""DELETE when real metric results are connected.
+"""Presentation fixtures used only before a successful source analysis.
 
-Presentation fixtures only. No patient-level records, analytics, or inferred data.
+No patient-level records, analytics, or inferred data.
 KPI strings are user-supplied WVMC reference expectations, NOT computed results.
 Chart arrays are invented aggregate shapes for visual review, NOT WVMC findings.
 No production analytics module may import this module.

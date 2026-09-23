@@ -1,10 +1,9 @@
 # ED Flow Intelligence
 
 Emergency Department operations prototype for Wasatch Valley Medical Center.
-**Milestone 4: WVMC rules and deterministic metric engine; awaiting approval.**
-Milestones 1–3 and their interfaces are approved. The Overview remains a
-reference preview. The new analytical engine is callable Python code and is
-not yet connected to the upload UI or dashboard.
+**Functional integration gate after the technically accepted Milestone 4.**
+The upload, validation, WVMC v1 metric engine, and Overview now form one local
+browser workflow. Golden WVMC reconciliation has not started.
 No original WVMC raw workbook has been supplied.
 
 ## Local preview
@@ -50,6 +49,10 @@ dependencies were not upgraded. See [input-layer documentation](docs/input-layer
 - `assets/dashboard.css`: responsive dark theme and keyboard focus styles.
 - `ed_flow/charts.py`: Plotly rendering only; no metric calculations.
 - `ed_flow/preview_fixtures.py`: isolated, disposable preview constants.
+- `ed_flow/analysis.py`: validated source to immutable MetricResult snapshot and chart series.
+- `ed_flow/analysis_ui.py`, `ed_flow/overview_ui.py`, `assets/analysis.css`: run/reset controls and source-backed Overview rendering.
+- `data/demo/fictional_ed_demo.xlsx`: 30-row, clearly fictional user-testing workbook.
+- `tests/test_analysis_integration.py`: Dash callback tests of run, replacement, reset, unavailable values, and changed source.
 - `tests/test_app.py`: HTTP smoke tests and preview boundary checks.
 - `pytest.ini`: restricts discovery to project tests.
 - `requirements.txt`: exact installed dependency versions.
@@ -82,24 +85,26 @@ dependencies were not upgraded. See [input-layer documentation](docs/input-layer
 - `ed_flow/staffing.py`: cardinality-safe hourly join and capacity primitives.
 - `tests/test_wvmc_metrics.py`, `tests/test_wvmc_golden.py`: fictional metric tests and pending real-source reconciliation.
 - `docs/metric-engine.md`, `docs/milestone-4.md`: definitions, limits and completion record.
+- `docs/functional-integration-gate.md`: integration behavior and browser acceptance record.
 
-## Preview contract
+## Preview and analysis contract
 
-The four cards display the **supplied reference expectations**, not computed
-results. Their denominators are visible. Both chart series are **illustrative
-aggregate fixtures**, not patient-level records or reconstructed WVMC data.
-Do not use these patterns for operational conclusions.
+Before a successful run, the four cards display **supplied reference
+expectations** and charts show **illustrative aggregate fixtures**. After a
+successful run, the Overview replaces every preview card and chart with
+source-backed results or an explicit Not calculable state. Do not use the
+reference patterns for operational conclusions.
 
-Upload Dataset opens input inspection; Data Quality opens validation review. Export
-and future analytical sections remain disabled. Only one Overview preview
-dataset option exists; uploaded data never replaces its reference fixtures.
+Upload Dataset opens input inspection; Data Quality opens validation review.
+Export and future analytical sections remain disabled. The Dataset selector
+identifies the current preview or analyzed source; it has one option at a time.
 No clinical recommendations, staffing assignments, composite scores, or causal
 conclusions are produced.
 
 ## Inspect a source
 
-1. Open Upload Dataset (or Data Quality → Data input).
-2. Choose a synthetic `.xlsx` or UTF-8 comma-delimited `.csv` with headers in row 1.
+1. Click **Load Fictional Demo**, or open **Upload Dataset** and choose a synthetic
+   `.xlsx` or UTF-8 comma-delimited `.csv` with headers in row 1.
 3. Review file hash, source dimensions, all sheets and suggested table roles.
 4. Select the appropriate sheet and inspect the source-to-canonical suggestions.
 5. Confirm the role and unambiguous field meanings only if supported by the source.
@@ -109,12 +114,18 @@ conclusions are produced.
    independent timing eligibility and validation-aware capability states.
 8. If disposition is mapped, assign exact source codes to their meanings using the
    source dictionary and explicitly confirm. Unselected / Unknown values stay unresolved.
+9. Click **Run Analysis** from Data input or Data Quality. The Overview shows
+   source-derived metric cards, daily arrivals, and provider-wait points when
+   inputs exist. Missing metrics display Not calculable and the reason.
+10. Use **Reset analysis** to return to preview while keeping the source and
+    mapping, or **Load another dataset** to replace the source. Navigation
+    between pages keeps the current analysis during the browser session.
 
 The generic validation layer never removes rows or applies WVMC rules. A bad
 triage timestamp does not invalidate provider or LOS eligibility. The isolated
-WVMC engine can calculate ten metrics from confirmed, validated input; its
-fictional test results never populate the UI. The full suite currently reports
-**103 passed, 1 skipped**. No dependencies were added or upgraded for Milestone 4.
+WVMC engine calculates ten MetricResult objects from confirmed, validated input;
+the Overview displays five core metrics and optional outcomes only when their
+semantic requirements are met. No dependencies were added or upgraded for this gate.
 
 No source content is saved to disk. One file per browser session is retained
 in process memory, for at most 30 minutes. Replacement, Clear session data,
@@ -125,9 +136,9 @@ a local, single-process prototype, not a production multi-worker upload service.
 ## Source control
 
 Local Git initialized; commits separate environment setup, Overview, ingestion,
-input UI, validation, and the WVMC engine. Current milestone branch:
-`feat/wvmc-metric-engine`, created from the approved Milestone 3 history
-without rewriting it.
+input UI, validation, and the WVMC engine. Current integration branch:
+`feat/functional-integration-gate`, created from the accepted Milestone 4
+history without rewriting it.
 The machine has a Git author name but no configured email, so milestone
 commits use command-scoped `ED Flow Project <ed-flow@localhost>` (no global
 identity changes). Set an appropriate author identity before publishing.

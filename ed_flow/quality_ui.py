@@ -28,6 +28,10 @@ def quality_layout():
         html.Label('Source table', htmlFor='quality-table'),
         dcc.Dropdown(id='quality-table', options=[], value=None, clearable=False,
                      placeholder='Upload and confirm a source in Data input'),
+        html.Div([html.Button('Run Analysis', id='quality-run-analysis', className='input-primary', disabled=True),
+                  html.Span('WVMC v1 profile · results appear on Overview', className='quality-run-hint')], className='quality-run-row'),
+        html.Div(id='quality-analysis-message', role='status'),
+        html.Div(id='quality-run-readiness', role='status'),
         html.Div(id='quality-report', children=html.Div([
             html.H2('No source to validate'), html.P('Use Upload Dataset to inspect and confirm a synthetic source first.')
         ], className='panel input-empty')),
@@ -119,7 +123,7 @@ def render_report(report, capabilities, source):
             data_table(['Capability','Structurally possible','Validation readiness','Eligible rows¹ / context'],[
                 (c.label,'Yes' if c.structurally_possible else 'Incomplete',status_badge(c.validation_status),
                  (f'{c.eligible_rows:,} eligible rows. ' if c.eligible_rows is not None else '')+' '.join(c.reasons)) for c in capabilities.capabilities]),
-            html.P('¹ Input eligibility counts only, not outcome counts. Cross-table joins and final analytical denominator policies are still deferred.')],className='panel input-section'),
+            html.P('¹ Input eligibility counts only, not outcome counts. Run Analysis creates separate metric populations and denominators for Overview.')],className='panel input-section'),
         html.Section([html.Details([html.Summary('Validation rules and source-row detail'),flags]),
             html.Details([html.Summary('Audit context'),html.P('File: '+source.original_filename),
                 html.P('Table: '+report.table_name),html.P('Source hash: '+report.source_hash),

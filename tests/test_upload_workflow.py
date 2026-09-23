@@ -23,7 +23,9 @@ def upload(client,path):
     contents = 'data:application/octet-stream;base64,'+base64.b64encode(path.read_bytes()).decode()
     return invoke(client,'..source-token.data',[
         {'id':'source-upload','property':'contents','value':contents},
-        {'id':'clear-source','property':'n_clicks','value':0}],
+        {'id':'clear-source','property':'n_clicks','value':0},
+        {'id':'load-demo-overview','property':'n_clicks','value':0},
+        {'id':'load-demo','property':'n_clicks','value':0}],
         [{'id':'source-upload','property':'filename','value':path.name}])
 
 
@@ -60,7 +62,9 @@ def test_failed_upload_does_not_leave_stale_source_active():
         token = upload(client,FIXTURES/'visits.csv').get_json()['response']['source-token']['data']
         bad = invoke(client,'..source-token.data',[
             {'id':'source-upload','property':'contents','value':'data:text/csv;base64,@@@'},
-            {'id':'clear-source','property':'n_clicks','value':0}],
+            {'id':'clear-source','property':'n_clicks','value':0},
+            {'id':'load-demo-overview','property':'n_clicks','value':0},
+            {'id':'load-demo','property':'n_clicks','value':0}],
             [{'id':'source-upload','property':'filename','value':'bad.csv'}])
         assert bad.status_code == 200
         assert bad.get_json()['response']['source-token']['data'] is None

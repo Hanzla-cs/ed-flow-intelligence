@@ -1,0 +1,218 @@
+Milestone 4 is accepted technically.
+
+DO NOT start Milestone 5 golden reconciliation yet.
+
+We need a FUNCTIONAL INTEGRATION GATE before any more backend work.
+
+The project now has ingestion, mapping, validation, WVMC rules, populations, and deterministic metrics. Wire those pieces together into one working browser flow.
+
+Goal:
+
+Upload dataset
+→ inspect/mapping
+→ validate
+→ Run Analysis
+→ real MetricResult objects
+→ Overview updates
+→ charts update
+
+No preview-fixture values may remain once an analysis has successfully run.
+
+==================================================
+FUNCTIONAL INTEGRATION REQUIREMENTS
+==================================================
+
+1. Activate the full Upload Dataset flow.
+
+2. After upload, show:
+- filename
+- detected table/sheet
+- rows
+- columns
+- mappings
+- validation status
+- capability status
+
+3. Add or activate a clear:
+
+RUN ANALYSIS
+
+button.
+
+It must be disabled only when genuine blocking conditions exist.
+
+4. On Run Analysis:
+
+use the existing deterministic analytics engine.
+
+Do NOT calculate metrics inside callbacks or charts.
+
+5. Update Overview using real MetricResult objects.
+
+At minimum display from uploaded data:
+
+- unique visits
+- average visits/day
+- median door-to-triage when calculable
+- median door-to-provider when calculable
+- median total LOS when calculable
+
+LWBS/admission may appear only when disposition semantics have been explicitly resolved.
+
+Boarding may appear only when requirements are satisfied.
+
+6. If a metric is unavailable, show:
+
+Not calculable
+
+plus a concise reason.
+
+Never fall back to preview numbers after a real analysis has run.
+
+7. Replace preview charts after analysis with charts derived from uploaded data.
+
+At minimum:
+
+A. arrivals by hour or day
+B. one wait/flow visualization
+
+If required data does not exist, show an unavailable state rather than fake data.
+
+8. Analysis state must persist while navigating between pages during the browser session.
+
+9. Add an obvious way to:
+
+Reset analysis / Load another dataset
+
+without stale results leaking between runs.
+
+==================================================
+DEMO TEST DATA
+==================================================
+
+Because the real WVMC raw dataset is absent, create a small clearly fictional demo dataset for USER TESTING.
+
+This is different from hidden unit-test fixtures.
+
+Place it under something like:
+
+data/demo/fictional_ed_demo.xlsx
+
+Requirements:
+
+- clearly label it FICTIONAL DEMO DATA
+- 20–50 rows is enough
+- include arrival, triage, provider, departure, visit_id
+- include a small staffing table if useful
+- no attempt to reproduce WVMC results
+- no reconstructed WVMC patient data
+
+Add a button:
+
+Load Fictional Demo
+
+so I can test the full product without hunting for a file.
+
+==================================================
+CRITICAL ACCEPTANCE TEST
+==================================================
+
+Do not report success from pytest alone.
+
+You must personally run the browser workflow.
+
+Test 1:
+
+1. Start application
+2. Click Load Fictional Demo
+3. Inspect source
+4. Confirm mappings
+5. Review validation
+6. Click Run Analysis
+7. Verify KPI cards change from preview mode to calculated mode
+8. Verify charts use demo data
+9. Navigate away and back
+10. Confirm analysis state remains intact
+
+Test 2:
+
+Modify at least one demo timestamp or add/remove a visit.
+
+Run analysis again.
+
+Verify:
+
+- at least one KPI changes
+- at least one chart changes
+
+This proves the UI is genuinely connected to the data engine.
+
+Test 3:
+
+Upload a deliberately incomplete dataset.
+
+Verify:
+
+- supported metrics calculate
+- unsupported metrics say Not calculable
+- application does not crash
+
+==================================================
+PREVIEW MODE
+==================================================
+
+Before analysis:
+preview references may remain clearly labelled.
+
+After successful analysis:
+preview values must completely disappear from all analytical cards and charts.
+
+No preview fixture may leak into a completed analysis.
+
+==================================================
+UI
+==================================================
+
+Preserve the approved design.
+
+Do not redesign Overview.
+
+Make Upload Dataset, Run Analysis, Reset, and navigation actually functional.
+
+Dead buttons are not acceptable.
+
+==================================================
+TESTING
+==================================================
+
+Keep all existing 103 passing tests.
+
+Add integration tests for:
+
+- analysis state
+- real MetricResult → KPI rendering
+- preview-to-analysis transition
+- stale-state reset
+- unavailable metric rendering
+- demo dataset change causes changed result
+
+==================================================
+STOP CONDITION
+==================================================
+
+STOP after functional integration.
+
+Do not start golden WVMC reconciliation.
+
+Report:
+
+- branch
+- files changed
+- browser workflow tested
+- exact demo metrics produced
+- which UI controls now work
+- test results
+- any remaining dead controls
+- screenshots if available
+
+I will visually test the workflow before approving the next milestone.

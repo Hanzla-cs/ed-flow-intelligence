@@ -37,8 +37,10 @@ def test_unimplemented_actions_are_disabled():
 
     layout = app.server.test_client().get('/_dash-layout').get_json()
     buttons = [node for node in walk(layout) if node.get('type') == 'Button']
-    # Milestone 2 intentionally activates input; analytical actions stay disabled.
+    # Run Analysis requires a mapped source; future-work controls stay disabled.
     disabled = [node for node in buttons if node['props'].get('disabled')]
-    assert len(disabled) == 5
+    disabled_ids = {node['props'].get('id') for node in disabled}
+    assert {'run-analysis', 'quality-run-analysis'}.issubset(disabled_ids)
+    assert len(disabled_ids) == 7
     enabled_ids = {node['props'].get('id') for node in buttons if not node['props'].get('disabled')}
     assert {'open-data','data-nav','confirm-mapping','clear-source'}.issubset(enabled_ids)

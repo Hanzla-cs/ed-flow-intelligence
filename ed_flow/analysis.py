@@ -1,0 +1,72 @@
+"""Single entry point from a confirmed source to auditable results and chart data."""
+from collections import Counter
+from dataclasses import dataclass
+from decimal import Decimal
+
+from ed_flow.mapping import CanonicalMapping
+from ed_flow.metrics import MetricResult, _minutes, calculate_metrics
+from ed_flow.populations import build_wvmc_dataset
+from ed_flow.validation import validate_table
+from ed_flow.wvmc_profile import WVMCProfile
+
+
+@dataclass(frozen=True)
+class ArrivalDay:
+    date: str
+    count: int
+
+
+@dataclass(frozen=True)
+class ProviderWaitPoint:
+    source_row: int
+    minutes: Decimal
+
+
+@dataclass(frozen=True)
+class AnalysisSnapshot:
+    source_hash: str
+    ingestion_run_id: str
+    filename: str
+    table_name: str
+    mapping: CanonicalMapping
+    profile_version: str
+    results: tuple[MetricResult, ...]
+    arrivals: tuple[ArrivalDay, ...]
+    provider_waits: tuple[ProviderWaitPoint, ...]
+    arrivals_unavailable_reason: str = ''
+    waits_unavailable_reason: str = ''
+
+    def result(self, metric_id):
+        return next((item for item in self.results if item.metric_id == metric_id), None)
+
+
+def run_analysis(source, table, mapping, profile=WVMCProfile()):
+    """Calculate once, outside UI callbacks; never use preview fixtures."""
+    if not mapping.confirmed or mapping.role != 'visits':
+        raise ValueError('Confirm an ED visits table and its field meanings before analysis.')
+    report = validate_table(source, table, mapping)
+    dataset = build_wvmc_dataset(source, table, report, profile)
+    results = calculate_metrics(dataset)
+
+    arrivals = ()
+    arrival_reason = ''
+    average = next(item for item in results if item.metric_id == 'average_visits_per_day')
+    if average.value is None:
+        arrival_reason = average.note or 'No usable arrival date is available.'
+    else:
+        counts = Counter(dataset.row(row).get('arrival_datetime').date().isoformat()
+                         for row in dataset.population('valid_arrival_visits').source_rows)
+        arrivals = tuple(ArrivalDay(day, counts[day]) for day in sorted(counts))
+
+    wait_rows = dataset.population('valid_provider_wait_visits').source_rows
+    provider_waits = tuple(ProviderWaitPoint(row,
+        _minutes(dataset.row(row).get('provider_datetime') - dataset.row(row).get('arrival_datetime')))
+        for row in wait_rows)
+    wait_reason = '' if provider_waits else (
+        'Arrival and provider timestamps are not both mapped.'
+        if report.field('arrival_datetime') is None or report.field('provider_datetime') is None
+        else 'No visits have valid arrival-to-provider timing.')
+
+    return AnalysisSnapshot(source.sha256, source.run_id, source.original_filename,
+        table.name, mapping, profile.version, results, arrivals, provider_waits,
+        arrival_reason, wait_reason)

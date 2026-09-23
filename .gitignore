@@ -11,6 +11,11 @@ uploads/
 *.csv
 !tests/fixtures/*.csv
 !tests/fixtures/*.xlsx
+!data/
+data/*
+!data/demo/
+data/demo/*
+!data/demo/fictional_ed_demo.xlsx
 *.parquet
 artifacts/
 *.log

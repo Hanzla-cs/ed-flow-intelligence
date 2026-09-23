@@ -1,8 +1,9 @@
-"""Input inspection UI. No ED metric computation and no connection to preview KPIs."""
+"""Input inspection and confirmed mapping for the browser analysis workflow."""
 import base64
 import binascii
 import secrets
 from dataclasses import replace
+from pathlib import Path
 
 from dash import Input, Output, State, ctx, dcc, html, no_update
 from dash.exceptions import PreventUpdate
@@ -12,9 +13,12 @@ from ed_flow.capabilities import detect_capabilities, validation_report
 from ed_flow.ingestion import MAX_BYTES, IngestionError, ingest
 from ed_flow.mapping import TimeBasis, derive, suggest_fields, suggest_role, suggested_mapping
 from ed_flow.schema import REGISTRIES
+from ed_flow.quality_models import Severity
 from ed_flow.session_store import SessionStore
+from ed_flow.validation import validate_source
 
 STORE = SessionStore()
+DEMO_PATH = Path(__file__).resolve().parent.parent / 'data' / 'demo' / 'fictional_ed_demo.xlsx'
 ROLE_LABELS = {'visits':'ED visits', 'capacity':'Hourly staffing / capacity', 'unknown':'Unknown / leave unresolved'}
 
 
@@ -46,13 +50,14 @@ def input_layout():
     return html.Main([
         dcc.Store(id='source-token', storage_type='memory'),
         dcc.Store(id='mapping-revision', data=0, storage_type='memory'),
+        dcc.Store(id='analysis-revision', data=0, storage_type='memory'),
         dcc.Interval(id='session-expiry-check', interval=60_000, n_intervals=0),
         html.Div([html.Div([html.P('ED FLOW INTELLIGENCE', className='eyebrow'),
             html.H1('Data input & inspection'),
             html.P('Understand the source before running analysis.', className='subtitle')]),
             html.Button('← Back to Overview', id='back-overview')], className='page-heading'),
-        html.Div([html.Strong('Input inspection only. '),
-            'Capability states describe field availability and confirmed meanings. No analytical results are calculated.'],
+        html.Div([html.Strong('Inspect, confirm, then run. '),
+            'Field and outcome meanings stay explicit. Run Analysis uses the WVMC v1 rule profile and keeps the raw source unchanged.'],
             className='preview-notice input-notice'),
         dcc.Upload(id='source-upload', children=html.Div([
             html.Strong('Choose a source file'), html.Span(' or drop it here'),
@@ -60,7 +65,8 @@ def input_layout():
         ]), accept='.xlsx,.csv', multiple=False, className='input-dropzone',
             style_active={'borderColor':'#57d5c3'}),
         html.Div([html.P('Session memory only. Input expires after 30 minutes, on replacement, or when cleared. No upload is written to disk.'),
-            html.Button('Clear session data', id='clear-source')], className='retention-row'),
+            html.Div([html.Button('Load Fictional Demo', id='load-demo'),
+                      html.Button('Clear session data', id='clear-source')], className='input-actions')], className='retention-row'),
         html.Div(id='upload-message', role='alert'),
         html.Div(id='source-summary', children=empty_state()),
         html.Div([
@@ -84,6 +90,10 @@ def input_layout():
                 html.Button('Confirm table & field meanings', id='confirm-mapping', className='input-primary'),
                 html.Div(id='confirmation-message', role='status'),
                 html.Button('Review Data Quality →', id='review-quality'),
+                html.Button('Run Analysis', id='run-analysis', className='input-primary', disabled=True),
+                html.Div(id='analysis-message', role='status'),
+                html.Div(id='run-readiness', role='status'),
+                html.P('Run Analysis applies the WVMC v1 profile. Unavailable measures remain explicitly Not calculable; disposition outcomes require exact value mappings.', className='input-run-hint'),
             ], className='panel input-section'),
             html.Section([html.H2('Analytical capabilities'),
                 html.P('Independent structural readiness. Available does not mean an analysis has run.'),
@@ -141,9 +151,11 @@ def register_callbacks(app):
                   Output('overview-nav','aria-current'),
                   Input('open-data','n_clicks'), Input('data-nav','n_clicks'),
                   Input('overview-nav','n_clicks'), Input('back-overview','n_clicks'),
-                  Input('review-quality','n_clicks'),Input('quality-input','n_clicks'),prevent_initial_call=True)
+                  Input('review-quality','n_clicks'),Input('quality-input','n_clicks'),
+                  Input('load-demo-overview','n_clicks'), Input('load-demo','n_clicks'),
+                  Input('analysis-revision','data'), prevent_initial_call=True)
     def navigate(*_):
-        page = 'input' if ctx.triggered_id in ('open-data','quality-input') else 'quality' if ctx.triggered_id in ('data-nav','review-quality') else 'overview'
+        page = 'input' if ctx.triggered_id in ('open-data','quality-input','load-demo-overview','load-demo') else 'quality' if ctx.triggered_id in ('data-nav','review-quality') else 'overview'
         return ({} if page == 'overview' else {'display':'none'},
                 {} if page == 'input' else {'display':'none'},{} if page == 'quality' else {'display':'none'},
                 'nav-item active' if page == 'overview' else 'nav-item','nav-item active' if page == 'quality' else 'nav-item',
@@ -153,25 +165,31 @@ def register_callbacks(app):
 
     @app.callback(Output('source-token','data'), Output('upload-message','children'), Output('source-upload','contents'),
                   Input('source-upload','contents'), Input('clear-source','n_clicks'),
+                  Input('load-demo-overview','n_clicks'), Input('load-demo','n_clicks'),
                   State('source-upload','filename'), prevent_initial_call=True)
-    def upload(contents, _, filename):
+    def upload(contents, _, __, ___, filename):
         owner = owner_id()
         if ctx.triggered_id == 'clear-source':
             STORE.clear(owner)
             return None, 'Session input cleared.', None
-        if not contents:
+        demo = ctx.triggered_id in ('load-demo-overview','load-demo')
+        if not demo and not contents:
             raise PreventUpdate
         try:
-            if len(contents) > (MAX_BYTES * 4 // 3) + 1024:
-                raise IngestionError('The file exceeds the 20 MiB upload limit.')
-            header, encoded = contents.split(',', 1)
-            if not header.endswith(';base64'):
-                raise IngestionError('Unsupported upload encoding.')
-            raw = base64.b64decode(encoded, validate=True)
-            source = ingest(raw, filename or '')
+            if demo:
+                source = ingest(DEMO_PATH.read_bytes(), DEMO_PATH.name)
+            else:
+                if len(contents) > (MAX_BYTES * 4 // 3) + 1024:
+                    raise IngestionError('The file exceeds the 20 MiB upload limit.')
+                header, encoded = contents.split(',', 1)
+                if not header.endswith(';base64'):
+                    raise IngestionError('Unsupported upload encoding.')
+                raw = base64.b64decode(encoded, validate=True)
+                source = ingest(raw, filename or '')
             token = STORE.put(owner, source)
-            return token, 'Source loaded unchanged. Review table roles and field meanings below.', None
-        except (ValueError, binascii.Error) as exc:
+            return token, ('FICTIONAL DEMO DATA loaded. Review and confirm its table and field meanings.'
+                           if demo else 'Source loaded unchanged. Review table roles and field meanings below.'), None
+        except (ValueError, binascii.Error, OSError) as exc:
             STORE.clear(owner)
             message = str(exc) if isinstance(exc, IngestionError) else 'Upload could not be accepted. Check the file format and session limit.'
             return None, html.Div(message + ' Previous session input has been cleared.', className='input-error'), None
@@ -243,7 +261,6 @@ def register_callbacks(app):
             if previous and previous.role == mapping.role and previous.fields == mapping.fields:
                 mapping = replace(mapping,categories=previous.categories)
             # Confirmed canonical projection is constructed independently of raw data.
-            # No projection is fed into dashboard metrics at this milestone.
             derive(table, mapping)
             STORE.save_mapping(owner_id(), token, mapping)
         except ValueError as exc:
@@ -257,9 +274,17 @@ def register_callbacks(app):
         if not state:
             return 'No active source. Upload a file to inspect capabilities.', ''
         mappings = effective_mappings(state)
-        report = detect_capabilities(state.source, mappings)
+        quality = validate_source(state.source, mappings)
+        report = detect_capabilities(state.source, mappings, quality)
         validation = validation_report(state.source, mappings)
-        return (data_table(['Capability','Structural status','Context / next requirement'],
-                           [(c.label,status_badge(c.status),' '.join(c.reasons)) for c in report.capabilities]),
-                [html.P(validation.scope), html.H3('Source observations'), html.Ul([html.Li(w) for w in validation.warnings]),
-                 html.H3('Unresolved meaning / mapping'), html.Ul([html.Li(w) for w in validation.unresolved]) if validation.unresolved else html.P('Table-level confirmations are saved. Value validation remains pending.')])
+        quality_rows = [(item.table_name,
+            'Confirmed' if item.mapping.confirmed else 'Needs confirmation',
+            str(len(item.issues_of(Severity.BLOCK))), str(len(item.issues_of(Severity.WARNING))))
+            for item in quality]
+        return (data_table(['Capability','Structural status','Validation readiness','Context / next requirement'],
+                           [(c.label,status_badge(c.structural_status),status_badge(c.validation_status),' '.join(c.reasons)) for c in report.capabilities]),
+                [html.P(validation.scope),
+                 html.H3('Validated table status'),
+                 data_table(['Table','Field mapping','Blocking checks','Warnings'], quality_rows),
+                 html.H3('Source observations'), html.Ul([html.Li(w) for w in validation.warnings]),
+                 html.H3('Unresolved meaning / mapping'), html.Ul([html.Li(w) for w in validation.unresolved]) if validation.unresolved else html.P('Table-level confirmations are saved. Review Data Quality for field-level detail.')])

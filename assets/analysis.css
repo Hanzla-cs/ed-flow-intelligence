@@ -1,0 +1,20 @@
+/* Functional integration additions within the approved visual system. */
+.actions { flex-wrap: wrap; }
+.actions #load-demo-overview { border-color: #32645f; color: #c8e9e1; }
+.actions #reset-analysis { border-color: #695a42; color: #e3cb9a; }
+.metrics-grid.analysis-mode .metric-card.unavailable .metric-value { white-space: normal; }
+.metrics-grid.analysis-mode .metric-card.unavailable .metric-value strong { font-size: clamp(18px, 1.7vw, 24px); line-height: 1.25; }
+.metrics-grid.analysis-mode .metric-note { line-height: 1.45; }
+.chart-unavailable { min-height: 285px; padding: 52px 24px; display: flex; flex-direction: column; justify-content: center; color: #b9c9d9; }
+.chart-unavailable strong { font-size: 18px; font-weight: 500; }
+.chart-unavailable p { color: #94a9bd; line-height: 1.6; font-size: 12px; }
+.input-actions, .quality-run-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.input-run-hint, .quality-run-hint, #run-readiness, #quality-run-readiness { color: #94a9bd; font-size: 11px; line-height: 1.6; }
+#analysis-message, #quality-analysis-message { color: #c8e9e1; font-size: 11px; line-height: 1.6; }
+#analysis-message:not(:empty), #quality-analysis-message:not(:empty) { margin: 8px 0; }
+@media (max-width: 600px) {
+  .actions { flex-wrap: wrap; }
+  .actions button { min-width: 45%; }
+  .metrics-grid.analysis-mode .metric-card.unavailable .metric-value strong { font-size: 17px; }
+  .input-actions { width: 100%; }
+}

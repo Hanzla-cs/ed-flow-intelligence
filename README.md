@@ -28,7 +28,7 @@ py -3.12 -m venv .venv
 ```
 
 Verified environment: Windows, Python 3.12.8, pip 24.3.1, Dash 3.4.0,
-Plotly 6.9.0, pytest 8.4.2, Waitress 3.0.2. Dependencies are pinned in
+Plotly 6.9.0, pytest 9.0.3, Waitress 3.0.2. Dependencies are pinned in
 `requirements.txt`; Linux hosting also installs pinned Gunicorn.
 Python 3.10/3.13/3.14 were also detected; the system default is 3.14.5 and
 is intentionally not used. Dash supports Python 3.8+ according to

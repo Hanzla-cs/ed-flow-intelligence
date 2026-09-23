@@ -1,6 +1,7 @@
 """Structural readiness only. Does not compute ED metrics or validate values."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from ed_flow.mapping import CanonicalMapping, suggest_fields, validate_mapping
+from ed_flow.semantics import outcome_ready
 
 SUBGROUP = ('esi','age','preferred_language','interpreter_needed','payer')
 
@@ -46,6 +47,10 @@ class Capability:
     label: str
     status: str
     reasons: tuple[str, ...]
+    structurally_possible: bool = False
+    structural_status: str = ''
+    validation_status: str = 'Not assessed'
+    eligible_rows: int | None = None
 
 
 @dataclass(frozen=True)
@@ -55,7 +60,7 @@ class CapabilityReport:
 
 
 @dataclass(frozen=True)
-class ValidationReport:
+class InputStructureReport:
     warnings: tuple[str, ...]
     unresolved: tuple[str, ...]
     scope: str = 'Input structure and semantic confirmation only.'
@@ -80,10 +85,10 @@ def validation_report(source, mappings):
         for suggestion in suggest_fields(table, mapping.role):
             if suggestion.status in ('ambiguous','unmapped'):
                 unresolved.append(f'{table.name}, column {suggestion.column_index + 1}: {suggestion.status}; source column retained.')
-    return ValidationReport(tuple(warnings), tuple(unresolved))
+    return InputStructureReport(tuple(warnings), tuple(unresolved))
 
 
-def detect_capabilities(source, mappings: tuple[CanonicalMapping, ...]):
+def detect_capabilities(source, mappings: tuple[CanonicalMapping, ...], quality_reports=None):
     tables = {t.name: t for t in source.tables}
     for mapping in mappings:
         if mapping.table_name not in tables:
@@ -132,11 +137,9 @@ def detect_capabilities(source, mappings: tuple[CanonicalMapping, ...]):
         else:
             if spec.categorical:
                 mapping = selected['visits']
-                categorical = next((c for c in mapping.categories if c.field == 'disposition' and c.confirmed), None)
-                index = dict(mapping.fields)['disposition']
-                source_values = {row[index] for row in tables[mapping.table_name].rows}
-                if not categorical or not source_values.issubset({v for v, _ in categorical.pairs}):
-                    blockers.append('Disposition values need a complete explicit semantic mapping; no values are inferred.')
+                target = 'LWBS' if spec.key in ('lwbs','subgroup_lwbs') else 'Admitted'
+                if not outcome_ready(tables[mapping.table_name], mapping, target):
+                    blockers.append(f'Disposition values and the {target} meaning need explicit resolution; no values are inferred.')
             if spec.joined:
                 bases = [m.time_basis for m in selected.values()]
                 if any(b.status != 'confirmed' for b in bases) or len({(b.kind,b.description) for b in bases}) != 1:
@@ -153,5 +156,58 @@ def detect_capabilities(source, mappings: tuple[CanonicalMapping, ...]):
                     reasons.append('Encounter identifier meaning confirmed; missing IDs and identifier uniqueness remain untested.')
                 if spec.key == 'arrivals':
                     reasons.append('Arrival timestamp validity must be checked before time-indexed analysis.')
-        output.append(Capability(spec.key, spec.label, status, tuple(dict.fromkeys(reasons))))
-    return CapabilityReport(tuple(output))
+        output.append(Capability(spec.key, spec.label, status, tuple(dict.fromkeys(reasons)),
+                                 not missing, status))
+    report = CapabilityReport(tuple(output))
+    return _with_quality(source, mappings, report, quality_reports) if quality_reports is not None else report
+
+
+def _with_quality(source, mappings, structural, reports):
+    by_name = {m.table_name:m for m in mappings}
+    if len({r.table_name for r in reports}) != len(reports):
+        raise ValueError('Duplicate validation reports.')
+    for report in reports:
+        if (report.source_hash != source.sha256 or report.ingestion_run_id != source.run_id
+                or report.mapping != by_name.get(report.table_name)):
+            raise ValueError('Validation report does not match this source and confirmed mapping.')
+    by_role = {role:[r for r in reports if r.mapping.role == role] for role in ('visits','capacity')}
+    output = []
+    for capability in structural.capabilities:
+        state, count = capability.status, None
+        reasons = list(capability.reasons)
+        if state in ('Available','Available with warnings'):
+            role = 'capacity' if capability.key == 'rn_shortfall' else 'visits'
+            choices = by_role[role]
+            report = choices[0] if len(choices) == 1 else None
+            if report is None or not report.mapping.confirmed:
+                state, reasons = 'Blocked', ['Confirmed table validation has not run for this source/mapping.']
+            elif capability.key in ('provider_load','boarding_beds'):
+                staff = by_role['capacity'][0] if len(by_role['capacity']) == 1 else None
+                left = report.mask('arrivals' if capability.key == 'provider_load' else 'boarding')
+                right = staff.mask('provider_capacity' if capability.key == 'provider_load' else 'bed_capacity') if staff else None
+                if left and right and left.eligible_count and right.eligible_count:
+                    state, reasons = 'Partial', ['Both tables contain eligible component rows. Cross-table alignment and join policy remain unvalidated; no join or load calculation performed.']
+                else:
+                    state, reasons = 'Blocked', ['No eligible visit or unique, valid hourly-capacity component rows.']
+            else:
+                mask = report.mask(capability.key)
+                count = mask.eligible_count if mask else 0
+                if capability.key == 'unique_visits' and report.repeated_ids.groups:
+                    state, reasons = 'Blocked', ['Repeated encounter identifiers need a source-specific policy; not treated as duplicate visits.']
+                elif not count:
+                    state, reasons = 'Blocked', ['No eligible rows remain for this specific capability. Review its field and timing issues.']
+                else:
+                    state = 'Available with warnings'
+                    reasons = ['Validated input eligibility exists. No analytical outcome calculated; final denominator and source-profile rules remain deferred.']
+                    if count < report.row_count:
+                        reasons.append('Some source rows are ineligible for this capability only.')
+                    if report.exact_duplicates.groups:
+                        reasons.append('Exact duplicate source rows remain included; removal policy is not applied.')
+                    if report.mapping.time_basis.status == 'unresolved':
+                        reasons.append('Source time basis unresolved; no timezone conversion.')
+                    if capability.key == 'encounters':
+                        state = 'Available'
+                        reasons = ['Source-row inventory available. Blank and duplicate rows are retained; this is not a validated unique-visit total.']
+        output.append(replace(capability, status=state, validation_status=state,
+                              reasons=tuple(reasons), eligible_rows=count))
+    return CapabilityReport(tuple(output), 'Field values and independent eligibility validated. Counts are quality diagnostics, not ED outcomes.')

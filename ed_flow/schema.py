@@ -22,7 +22,7 @@ VISIT_FIELDS = (
     Field('disposition_decision_datetime', 'datetime', 'Time disposition/admission decision was made.', ('boarding','boarding_beds'), ('disposition_decision_time','admission_decision_datetime')),
     Field('departure_datetime', 'datetime', 'Time the encounter departed the ED.', ('los','boarding','boarding_beds'), ('departure_time','ed_departure_datetime')),
     Field('disposition', 'category', 'Recorded disposition; category meanings require explicit mapping.', ('lwbs','admission','boarding','boarding_beds','subgroup_lwbs'), ('ed_disposition','discharge_disposition')),
-    Field('esi', 'category', 'Recorded Emergency Severity Index; no clinical prioritization.', ('subgroup_volume','subgroup_wait','subgroup_lwbs'), ('esi_level',)),
+    Field('esi', 'integer', 'Recorded integer ESI code; range requires an explicit standard-ESI source definition. No clinical prioritization.', ('subgroup_volume','subgroup_wait','subgroup_lwbs'), ('esi_level',)),
     Field('age', 'number', 'Recorded age; units and sentinel values are not inferred.', ('subgroup_volume','subgroup_wait','subgroup_lwbs'), ('patient_age',)),
     Field('preferred_language', 'category', 'Recorded preferred language.', ('subgroup_volume','subgroup_wait','subgroup_lwbs'), ('primary_language',)),
     Field('interpreter_needed', 'category', 'Recorded interpreter requirement; boolean meanings require confirmation.', ('subgroup_volume','subgroup_wait','subgroup_lwbs'), ('interpreter_required',)),

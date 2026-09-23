@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from ed_flow.ingestion import SourceTable
 from ed_flow.schema import REGISTRIES, normalize_header
+from ed_flow.parsing import raw_key
 
 
 @dataclass(frozen=True)
@@ -72,13 +73,13 @@ class TimeBasis:
 class CategoricalMapping:
     """Exact source values only. No built-in interpretation, trimming or case folding."""
     field: str
-    pairs: tuple[tuple[str, str], ...] = ()
+    pairs: tuple[tuple[object, str], ...] = ()
     confirmed: bool = False
 
     def __post_init__(self):
-        if len({source for source, _ in self.pairs}) != len(self.pairs):
+        if len({raw_key(source) for source, _ in self.pairs}) != len(self.pairs):
             raise ValueError('A source category cannot map to multiple meanings.')
-        if self.field == 'disposition' and any(target not in ('LWBS','Admitted','Discharged','Transferred','AMA','Other') for _, target in self.pairs):
+        if self.field == 'disposition' and any(target not in ('LWBS','Admitted','Discharged','Transferred','Left AMA','Other','Unknown') for _, target in self.pairs):
             raise ValueError('Unsupported disposition target.')
 
 

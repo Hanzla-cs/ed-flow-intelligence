@@ -298,6 +298,12 @@ def register_callbacks(app):
         state = STORE.get(owner_id(), token)
         if not state:
             return 'No active source. Upload a file to inspect capabilities.', ''
+        if is_wvmc_source(state.source):
+            # The verified workbook has a documented mapping. Its full source
+            # validation runs in Data Quality or Run Analysis, not in a second
+            # background callback while the source is being loaded.
+            message = html.P('WVMC Synthetic Demo is ready. Review Data Quality for source checks, or Run Analysis to calculate measures.')
+            return message, message
         mappings = effective_mappings(state)
         quality = validate_source(state.source, mappings)
         report = detect_capabilities(state.source, mappings, quality)

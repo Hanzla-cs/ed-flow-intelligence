@@ -168,10 +168,12 @@ def register_quality_callbacks(app):
                   Output('confirm-dispositions','value'),
                   Input('source-token','data'),Input('mapping-revision','data'),
                   Input('semantic-revision','data'),Input('quality-table','value'),
-                  Input('analysis-revision','data'))
-    def review(token, _, __, name, ___):
+                  Input('analysis-revision','data'),Input('quality-workspace','style'))
+    def review(token, _, __, name, ___, workspace_style):
         state = STORE.get(owner_id(), token)
         empty = html.Div([html.H2('No source to validate'), html.P('Use Upload Dataset to inspect and confirm a synthetic source first.')],className='panel input-empty')
+        if workspace_style and workspace_style.get('display') == 'none':
+            return empty,'',{'display':'none'},None,[]
         if not state:
             return empty,'',{'display':'none'},None,[]
         mappings = effective_mappings(state)

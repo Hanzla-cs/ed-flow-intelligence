@@ -159,8 +159,8 @@ or staffing recommendations are claimed.
 ## Source control
 
 Local Git commits preserve environment setup, Overview, ingestion, input UI,
-validation, metric engine, and functional integration history. The deployment
-preparation branch is `feat/public-deployment-smoke-test`.
+validation, metric engine, and functional integration history. `main` contains
+the tested deployment preparation; milestone branches remain available locally.
 The machine has a Git author name but no configured email, so milestone
 commits use command-scoped `ED Flow Project <ed-flow@localhost>` (no global
 identity changes). Set an appropriate author identity before publishing.

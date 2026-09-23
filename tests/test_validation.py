@@ -217,3 +217,41 @@ def test_unconfirmed_mapping_is_not_parsed_and_stale_report_is_rejected():
     report = validate_source(source, (mapping,))
     with pytest.raises(ValueError, match='does not match'):
         detect_capabilities(source,(replace(mapping,categories=()),),report)
+
+
+def test_missing_provider_for_explicit_lwbs_is_still_ordinary_missingness():
+    source, mapping = fixture()
+    row = list(source.tables[0].rows[-1])
+    row[3] = ''
+    table = replace(source.tables[0],rows=(tuple(row),))
+    source = replace(source,tables=(table,))
+    report = validate_source(source,(mapping,))[0]
+    assert report.field('provider_datetime').missing_count == 1
+    assert not report.mask('provider_wait').eligible[0]
+    assert report.mask('los').eligible[0]
+    assert any(issue.code == 'ORDINARY_MISSINGNESS' and issue.field == 'provider_datetime' for issue in report.issues)
+    assert not report.issues_of(Severity.STRUCTURAL_MISSINGNESS)
+
+
+def test_exact_duplicates_include_unmapped_source_columns():
+    source, mapping = fixture()
+    original = source.tables[0]
+    table = replace(original,columns=original.columns+('unknown',),
+        rows=(original.rows[0]+('first',), original.rows[0]+('second',)))
+    source = replace(source,tables=(table,))
+    report = validate_source(source,(mapping,))[0]
+    assert report.exact_duplicates.excess_rows == 0
+    assert report.repeated_ids.affected_rows == 2
+
+
+def test_mixed_hourly_offsets_do_not_trigger_guessed_gap_filling():
+    source, mapping = fixture('quality_staffing.csv','capacity')
+    row1 = list(source.tables[0].rows[0])
+    row2 = list(source.tables[0].rows[-1])
+    row1[0] += 'Z'
+    table = replace(source.tables[0],rows=(tuple(row1),tuple(row2)))
+    source = replace(source,tables=(table,))
+    report = validate_source(source,(mapping,))[0]
+    assert report.staffing_keys.gaps == ()
+    assert report.mask('rn_shortfall').eligible_count == 0
+    assert any(issue.code == 'HOURLY_MIXED_TIME_BASIS' for issue in report.issues)

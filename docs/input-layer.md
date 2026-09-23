@@ -1,5 +1,10 @@
 # Milestone 2 input-layer contract
 
+This records the approved input-layer behavior. Milestone 3 adds validation and
+a compact explicit disposition mapper in Data Quality; see `validation-engine.md`.
+The input screen retains its structural-only scope, while Data Quality reports
+validation readiness separately.
+
 ## Source and derived representations
 
 `ingest(bytes, filename)` returns frozen `RawSource` / `SourceTable` records.
@@ -51,7 +56,7 @@ aliases in `ed_flow/schema.py`. No field is universally required.
 | disposition_decision_datetime | datetime |
 | departure_datetime | datetime |
 | disposition | category |
-| esi | category |
+| esi | integer (range conditional on explicit source definition) |
 | age | number |
 | preferred_language | category |
 | interpreter_needed | category |
@@ -80,7 +85,7 @@ First Provider Datetime → provider_datetime; Scheduled RNs → rn_scheduled.
 Matches are exact, known alias, unmapped or ambiguous. If two source columns
 compete for a canonical field, even a literal name and its alias, neither is
 automatically mapped. Every source column remains inspectable and retained.
-The Milestone 2 UI confirms unambiguous suggestions; arbitrary remapping and
+The Data Input UI confirms unambiguous suggestions; arbitrary remapping and
 resolution of conflicting columns are deliberately deferred to the later mapping
 workflow. No ambiguous field can become available through the confirmation button.
 
@@ -93,9 +98,10 @@ capabilities; tables are never concatenated or joined automatically.
 
 `CategoricalMapping` supports explicit exact source-to-canonical pairs. It has
 no default disposition dictionary. Even literal 'LWBS' or 'Admitted' is not
-interpreted without confirmation. The public UI does not yet edit value maps,
-so disposition-dependent capabilities remain Blocked. The data structure and
-complete-coverage gating are tested independently. Categories are never folded,
+interpreted without confirmation. Milestone 3 Data Quality now permits explicit
+mapping of at most 32 distinct values. Disposition-dependent capabilities remain
+Blocked until full nonmissing coverage and the required outcome meaning are
+confirmed. Unknown stays unresolved. Categories are never folded,
 trimmed, or silently treated as 'Other'.
 
 Time basis starts Unresolved. A user may document source-local time or a named

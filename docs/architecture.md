@@ -1,9 +1,9 @@
 # Architecture and milestone boundary
 
-Milestone 1 is visually approved and locked. Milestone 2 adds immutable ingestion,
-canonical mapping, field-semantic confirmation and structural capability reports.
-Stop after Milestone 2 and obtain approval before Milestone 3 value validation,
-analytics or deployment. The Overview still consumes only preview fixtures.
+Milestones 1 and 2 are approved and visually locked. Milestone 3 adds conservative
+parsing, row-level field/timing quality flags, table reports, semantic value mapping,
+and validation-aware capability readiness. Stop after Milestone 3 and obtain approval
+before the WVMC metric engine or deployment. The Overview still consumes only preview fixtures.
 
 ## Required future pipeline
 
@@ -42,8 +42,8 @@ capability states, explicit time basis, and a run ID.
 
 ## Roadmap after visual approval
 
-2. Raw ingestion and canonical schema — implemented, awaiting approval.
-3. Validation and capability engine.
+2. Raw ingestion and canonical schema — approved.
+3. Validation and capability engine — implemented, awaiting approval.
 4. Deterministic WVMC metrics.
 5. Golden baseline reconciliation against the original raw workbook.
 6. Upload and explicit mapping.

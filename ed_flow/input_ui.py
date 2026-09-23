@@ -83,6 +83,7 @@ def input_layout():
                 dcc.Checklist(id='semantic-confirmation', options=[{'label':' I confirm this table role and the unambiguous field meanings listed above, including encounter ID / staffing definitions where present.', 'value':'confirmed'}], value=[]),
                 html.Button('Confirm table & field meanings', id='confirm-mapping', className='input-primary'),
                 html.Div(id='confirmation-message', role='status'),
+                html.Button('Review Data Quality →', id='review-quality'),
             ], className='panel input-section'),
             html.Section([html.H2('Analytical capabilities'),
                 html.P('Independent structural readiness. Available does not mean an analysis has run.'),
@@ -134,17 +135,21 @@ def register_callbacks(app):
         raise PreventUpdate
 
     @app.callback(Output('main-content','style'), Output('data-workspace','style'),
+                  Output('quality-workspace','style'),
                   Output('overview-nav','className'), Output('data-nav','className'),
                   Output('nav-location','children'), Output('skip-content','href'),
                   Output('overview-nav','aria-current'),
                   Input('open-data','n_clicks'), Input('data-nav','n_clicks'),
-                  Input('overview-nav','n_clicks'), Input('back-overview','n_clicks'), prevent_initial_call=True)
+                  Input('overview-nav','n_clicks'), Input('back-overview','n_clicks'),
+                  Input('review-quality','n_clicks'),Input('quality-input','n_clicks'),prevent_initial_call=True)
     def navigate(*_):
-        show = ctx.triggered_id in ('open-data','data-nav')
-        return ({'display':'none'} if show else {}, {} if show else {'display':'none'},
-                'nav-item' if show else 'nav-item active', 'nav-item active' if show else 'nav-item',
-                'Data input' if show else 'Overview', '#data-workspace' if show else '#main-content',
-                'false' if show else 'page')
+        page = 'input' if ctx.triggered_id in ('open-data','quality-input') else 'quality' if ctx.triggered_id in ('data-nav','review-quality') else 'overview'
+        return ({} if page == 'overview' else {'display':'none'},
+                {} if page == 'input' else {'display':'none'},{} if page == 'quality' else {'display':'none'},
+                'nav-item active' if page == 'overview' else 'nav-item','nav-item active' if page == 'quality' else 'nav-item',
+                {'input':'Data input','quality':'Data Quality','overview':'Overview'}[page],
+                {'input':'#data-workspace','quality':'#quality-workspace','overview':'#main-content'}[page],
+                'page' if page == 'overview' else 'false')
 
     @app.callback(Output('source-token','data'), Output('upload-message','children'), Output('source-upload','contents'),
                   Input('source-upload','contents'), Input('clear-source','n_clicks'),
@@ -234,6 +239,9 @@ def register_callbacks(app):
         try:
             basis = TimeBasis() if time_kind == 'unresolved' else TimeBasis('confirmed',time_kind,(description or '').strip())
             mapping = replace(suggested_mapping(table, role), confirmed=True, time_basis=basis)
+            previous = next((m for m in state.mappings if m.table_name == name),None)
+            if previous and previous.role == mapping.role and previous.fields == mapping.fields:
+                mapping = replace(mapping,categories=previous.categories)
             # Confirmed canonical projection is constructed independently of raw data.
             # No projection is fed into dashboard metrics at this milestone.
             derive(table, mapping)
@@ -243,8 +251,8 @@ def register_callbacks(app):
         return (revision or 0) + 1, f'{name}: saved confirmed role and unambiguous field meanings. Unresolved columns remain preserved.'
 
     @app.callback(Output('capability-summary','children'), Output('validation-summary','children'),
-                  Input('source-token','data'), Input('mapping-revision','data'))
-    def reports(token, _):
+                  Input('source-token','data'), Input('mapping-revision','data'), Input('semantic-revision','data'))
+    def reports(token, _, __):
         state = STORE.get(owner_id(), token)
         if not state:
             return 'No active source. Upload a file to inspect capabilities.', ''

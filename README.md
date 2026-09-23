@@ -1,9 +1,9 @@
 # ED Flow Intelligence
 
 Emergency Department operations prototype for Wasatch Valley Medical Center.
-**Milestone 2: raw ingestion and canonical schema; awaiting approval.**
-Milestone 1 was visually approved and its design is locked. The Overview remains
-a reference preview. Uploads can now be inspected, but no ED analytics run.
+**Milestone 3: validation and data quality; awaiting approval.**
+Milestones 1 and 2 are approved and their visual design is locked. The Overview
+remains a reference preview. Uploads can be inspected and validated, but no ED analytics run.
 No original WVMC raw workbook has been supplied.
 
 ## Local preview
@@ -68,6 +68,13 @@ dependencies were not upgraded. See [input-layer documentation](docs/input-layer
 - `docs/input-layer.md`: formats, semantic rules, limits and readiness definitions.
 - `docs/milestone-2.md`: change inventory and verification record.
 - `docs/milestone-2-request.txt`: supplied Milestone 2 requirements.
+- `ed_flow/parsing.py`: conservative ISO timestamp / numeric parsing into derived values.
+- `ed_flow/quality_models.py`: immutable validation issues, field summaries and eligibility masks.
+- `ed_flow/validation.py`: independent timing rules, missingness, duplicates and staffing-key checks.
+- `ed_flow/semantics.py`: exact, type-sensitive category discovery and explicit meanings.
+- `ed_flow/quality_ui.py`, `assets/quality.css`: Data Quality review and compact disposition mapper.
+- `tests/test_validation.py`, `tests/test_quality_workflow.py`: validation and UI endpoint tests.
+- `docs/validation-engine.md`, `docs/milestone-3.md`: rules, audit model and verification record.
 
 ## Preview contract
 
@@ -76,7 +83,7 @@ results. Their denominators are visible. Both chart series are **illustrative
 aggregate fixtures**, not patient-level records or reconstructed WVMC data.
 Do not use these patterns for operational conclusions.
 
-Upload Dataset and Data Quality now open the input inspection screen. Export
+Upload Dataset opens input inspection; Data Quality opens validation review. Export
 and future analytical sections remain disabled. Only one Overview preview
 dataset option exists; uploaded data never replaces its reference fixtures.
 No clinical recommendations, staffing assignments, composite scores, or causal
@@ -84,13 +91,22 @@ conclusions are produced.
 
 ## Inspect a source
 
-1. Open Upload Dataset (or Data Quality → Input).
+1. Open Upload Dataset (or Data Quality → Data input).
 2. Choose a synthetic `.xlsx` or UTF-8 comma-delimited `.csv` with headers in row 1.
 3. Review file hash, source dimensions, all sheets and suggested table roles.
 4. Select the appropriate sheet and inspect the source-to-canonical suggestions.
 5. Confirm the role and unambiguous field meanings only if supported by the source.
    Leave the time basis unresolved unless it is explicitly documented.
 6. Review each capability's structural state and outstanding requirements.
+7. Open Review Data Quality. Inspect missing/malformed values, duplicate diagnostics,
+   independent timing eligibility and validation-aware capability states.
+8. If disposition is mapped, assign exact source codes to their meanings using the
+   source dictionary and explicitly confirm. Unselected / Unknown values stay unresolved.
+
+Validation never removes rows, imputes, calculates ED rates/medians or applies
+WVMC-specific rules. A bad triage timestamp does not invalidate provider or LOS
+eligibility. The full suite currently passes **73 tests**. No dependencies were
+added or upgraded for Milestone 3.
 
 No source content is saved to disk. One file per browser session is retained
 in process memory, for at most 30 minutes. Replacement, Clear session data,
@@ -101,7 +117,8 @@ a local, single-process prototype, not a production multi-worker upload service.
 ## Source control
 
 Local Git initialized; commits separate environment setup, Overview, ingestion,
-and input UI. Current milestone branch: `feat/data-ingestion-schema`.
+input UI, and validation. Current milestone branch: `feat/validation-quality-engine`,
+created from the approved `feat/data-ingestion-schema` history without rewriting it.
 The machine has a Git author name but no configured email, so milestone
 commits use command-scoped `ED Flow Project <ed-flow@localhost>` (no global
 identity changes). Set an appropriate author identity before publishing.

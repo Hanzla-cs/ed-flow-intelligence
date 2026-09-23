@@ -1,9 +1,10 @@
-"""Approved Overview preview plus Milestone 2 source inspection. No ED metrics."""
+"""Approved Overview preview, input inspection and Milestone 3 quality review. No ED metrics."""
 import secrets
 from dash import Dash, dcc, html
 from ed_flow.charts import demand_figure, load_figure
 from ed_flow.preview_fixtures import KPI_REFERENCES
 from ed_flow.input_ui import input_layout, owner_id, register_callbacks
+from ed_flow.quality_ui import quality_layout, register_quality_callbacks
 
 app = Dash(__name__, title='ED Flow Intelligence | Overview', update_title=None)
 server = app.server
@@ -42,7 +43,7 @@ app.layout = html.Div([
         html.Div('OPERATIONS WORKSPACE', className='nav-caption'),
         html.Nav([
             html.A([html.Span('▦', className='nav-icon'), 'Overview', html.Span('01', className='nav-number')], id='overview-nav', href='#main-content', className='nav-item active', **{'aria-current':'page'}),
-            *[html.Button([html.Span(icon, className='nav-icon'), label, html.Span('Input' if label == 'Data Quality' else 'Soon', className='soon')], id='data-nav' if label == 'Data Quality' else 'nav-'+label.lower(), disabled=label != 'Data Quality', className='nav-item', title='Inspect source data' if label == 'Data Quality' else f'{label} will be available in a later milestone') for icon, label in [('⇄','Flow'), ('▤','Capacity'), ('↗','LWBS'), ('◇','Data Quality'), ('≡','Methodology')]],
+            *[html.Button([html.Span(icon, className='nav-icon'), label, html.Span('Review' if label == 'Data Quality' else 'Soon', className='soon')], id='data-nav' if label == 'Data Quality' else 'nav-'+label.lower(), disabled=label != 'Data Quality', className='nav-item', title='Review data quality' if label == 'Data Quality' else f'{label} will be available in a later milestone') for icon, label in [('⇄','Flow'), ('▤','Capacity'), ('↗','LWBS'), ('◇','Data Quality'), ('≡','Methodology')]],
         ], **{'aria-label':'Primary navigation'}),
         html.Div([html.Div([html.Span(className='dot cyan'), 'DESIGN PREVIEW'], className='sidebar-status'), html.P('Built for operational clarity.'), html.Small('Synthetic data only.\nNo clinical decision support.')], className='sidebar-bottom'),
         html.Div([html.Span('W', className='facility-avatar'), html.Div([html.Strong('Wasatch Valley'), html.Small('Medical Center')])], className='facility'),
@@ -90,9 +91,11 @@ app.layout = html.Div([
             html.Footer([html.Span('Operational decision support only · Synthetic university project'), html.Span('ED Flow Intelligence / Preview 0.1')]),
         ], id='main-content'),
         input_layout(),
+        quality_layout(),
     ], className='workspace'),
 ], className='app-shell')
 register_callbacks(app)
+register_quality_callbacks(app)
 
 if __name__ == '__main__':
     from waitress import serve

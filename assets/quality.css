@@ -1,0 +1,26 @@
+/* Scoped additions: approved Overview and Data Input styles are unchanged. */
+#quality-workspace { padding-bottom: 36px; }
+.quality-notice { display: block; margin-top: 24px; }
+#quality-workspace > label { display: block; font-size: 12px; color: #aabdd0; margin: 18px 0 10px; }
+.quality-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin: 22px 0 12px; }
+.quality-card { padding: 20px; }
+.quality-card p { margin: 0 0 12px; font-size: 12px; color: #b9c9dc; }
+.quality-card strong { display: block; font-size: 32px; font-weight: 600; margin-bottom: 10px; }
+.quality-card small, .quality-footnote { font-size: 11px; color: var(--muted); line-height: 1.7; }
+.quality-card:nth-child(2) strong { color: #e4c58c; }
+.quality-card:nth-child(3) strong { color: #edbc95; }
+#quality-workspace details { padding: 10px 0; }
+#quality-workspace summary { color: #bdcfdf; }
+.disposition-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(200px,1fr); gap: 20px; align-items: center; margin: 12px 0; }
+.disposition-row label { overflow-wrap: anywhere; margin: 0; }
+#quality-workspace .Select-control, #quality-workspace .Select-menu-outer { background: #182639; border-color: #3d5267; color: #d9e5f4; }
+#quality-workspace .Select-value-label, #quality-workspace .Select-input > input { color: #d9e5f4 !important; }
+#quality-workspace .Select-placeholder { color: #96a6bd; }
+#quality-workspace .VirtualizedSelectFocusedOption { background: #234347; }
+#confirm-dispositions label { line-height: 1.8; }
+#confirm-dispositions input { accent-color: #57d5c3; }
+#disposition-message { font-size: 12px; color: #9bdbc9; line-height: 1.7; margin: 10px 0; }
+.input-status-pass { color: #8cddc9; border-color: #36716a; background: #173833; }
+.input-status-warning { color: #e4c58c; border-color: #655a3c; background: #302b24; }
+.input-status-block { color: #edbc95; border-color: #735543; background: #332924; }
+@media(max-width:600px) { .quality-summary { gap: 8px; } .quality-card { padding: 14px 10px; } .quality-card strong { font-size: 28px; } .quality-card small { font-size: 9px; } .disposition-row { grid-template-columns: 1fr; gap: 8px; } #quality-workspace .page-heading { align-items: flex-start; flex-direction: column; } }

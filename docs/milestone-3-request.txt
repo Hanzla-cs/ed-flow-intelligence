@@ -1,0 +1,516 @@
+Milestone 2 is approved.
+
+Keep the current branch history intact and preserve the approved Overview and Data Input UI.
+
+Proceed ONLY with MILESTONE 3:
+
+VALIDATION + DATA QUALITY ENGINE
+
+Do NOT begin WVMC golden metric calculations yet.
+
+Create a new branch before implementation:
+
+feat/validation-quality-engine
+
+==================================================
+MILESTONE 3 OBJECTIVE
+==================================================
+
+Build the deterministic validation layer that determines:
+
+- what source values are structurally valid
+- what semantic mappings remain unresolved
+- which records are valid for specific future metrics
+- which issues are warnings versus blockers
+- what must be exposed in the audit trail
+
+Required architecture:
+
+immutable raw source
+→ confirmed canonical mapping
+→ conservative parsing
+→ validation rules
+→ row-level quality flags
+→ table-level quality report
+→ metric-specific eligibility masks
+
+No authoritative ED metric calculations yet.
+
+==================================================
+1. CRITICAL PRINCIPLE
+==================================================
+
+Do NOT create one universal:
+
+is_valid_visit
+
+or:
+
+is_chronology_invalid
+
+flag and use it everywhere.
+
+A visit may be valid for one metric and invalid for another.
+
+Example:
+
+arrival = valid
+triage < arrival
+provider > arrival
+departure > arrival
+
+This visit may be:
+
+invalid for door-to-triage
+valid for door-to-provider
+valid for total LOS
+
+The system must preserve this distinction.
+
+==================================================
+2. VALIDATION SEVERITY MODEL
+==================================================
+
+Use explicit issue severities:
+
+PASS
+WARNING
+BLOCK
+STRUCTURAL_MISSINGNESS
+NOT_APPLICABLE
+
+These apply to validation issues.
+
+Do not confuse them with analytical capability statuses:
+
+Available
+Available with warnings
+Partial
+Unavailable
+Blocked
+
+Keep the two concepts separate.
+
+==================================================
+3. FIELD-LEVEL VALIDATION
+==================================================
+
+Implement conservative validation for mapped canonical fields.
+
+Examples:
+
+visit_id:
+- preserve original representation
+- blank IDs flagged
+- repeated IDs detected
+- do NOT automatically assume repeated IDs are duplicate visits
+
+timestamps:
+- parseable / unparseable
+- missing
+- preserve original values
+- do not silently replace malformed values
+
+ESI:
+- numeric/integer compatibility
+- standard 1–5 range may be reported only if the schema definition explicitly uses standard ESI
+- values outside expected range are flagged, not silently changed
+
+age:
+- numeric compatibility
+- no generic assumption that age=999 is invalid
+- WVMC-specific age handling remains deferred to the WVMC profile
+
+staffing:
+- numeric compatibility
+- negative staffing values flagged
+- duplicate hourly keys flagged
+- missing hourly keys summarized
+- do not automatically invent missing hours
+
+Boolean/category fields:
+- preserve unknown raw values
+- do not silently convert ambiguous values
+
+==================================================
+4. METRIC-SPECIFIC CHRONOLOGY
+==================================================
+
+Implement separate flags.
+
+Door-to-triage validity:
+
+triage_datetime >= arrival_datetime
+
+Door-to-provider validity:
+
+provider_datetime >= arrival_datetime
+
+Total LOS validity:
+
+departure_datetime >= arrival_datetime
+
+Disposition-decision timing validity:
+
+disposition_decision_datetime >= arrival_datetime
+
+Admitted boarding timing validity:
+
+departure_datetime >= disposition_decision_datetime
+
+Do NOT require:
+
+triage <= provider
+provider <= disposition decision
+triage <= disposition decision
+
+unless a future source-specific rule explicitly defines that requirement.
+
+Create explicit row-level flags such as:
+
+valid_door_to_triage_timing
+valid_door_to_provider_timing
+valid_total_los_timing
+valid_disposition_decision_timing
+valid_boarding_timing
+
+Use clearer names if appropriate.
+
+==================================================
+5. DUPLICATE DETECTION
+==================================================
+
+Generic behavior:
+
+- identify exact duplicate rows
+- identify repeated visit IDs separately
+- create duplicate group information where useful
+- report counts
+
+Do NOT automatically delete exact duplicates in the generic profile.
+
+Do NOT automatically treat repeated visit IDs as duplicates.
+
+WVMC duplicate-removal policy will be source-specific in a later milestone.
+
+The validation report must distinguish:
+
+exact duplicate rows
+
+from:
+
+repeated encounter identifiers
+
+Those are not equivalent.
+
+==================================================
+6. MISSINGNESS
+==================================================
+
+Create deterministic missingness reporting:
+
+- missing count
+- missing percent
+- mapped field
+- source table
+- capability impact
+
+Do not convert missing values to zero.
+
+Do not impute.
+
+Where structural missingness cannot yet be established, classify the field as ordinary missingness.
+
+Example:
+
+Do NOT yet assume a missing provider timestamp for LWBS is structural unless explicit disposition semantics and the source-specific policy confirm it.
+
+==================================================
+7. SEMANTIC VALUE RESOLUTION
+==================================================
+
+Implement the minimal semantic-mapping framework needed before outcome validation.
+
+For categorical fields such as disposition:
+
+- discover distinct raw values
+- preserve raw values
+- allow explicit controlled mapping to canonical meanings
+- no fuzzy inference
+- no silent mapping
+
+Canonical disposition targets may include:
+
+LWBS
+Admitted
+Discharged
+Transferred
+Left AMA
+Other
+Unknown
+
+Do not force every source value into one of them automatically.
+
+If disposition values are not resolved:
+
+LWBS capability = Blocked
+Admission-rate capability = Blocked
+
+even if the disposition column itself is mapped.
+
+This rule is important.
+
+Build a clean professor-facing mapping UI only if required to demonstrate this workflow.
+
+Do not create a giant categorical-data editor.
+
+==================================================
+8. CAPABILITY ENGINE UPDATE
+==================================================
+
+Update the Milestone 2 capability engine so structural presence alone is not enough where semantic validation matters.
+
+Examples:
+
+LWBS requires:
+- disposition field mapped
+- LWBS categorical meaning explicitly resolved
+
+Admission rate requires:
+- disposition field mapped
+- admitted meaning explicitly resolved
+
+Door-to-provider requires:
+- arrival field
+- provider field
+- at least one valid pair for actual metric availability later
+
+At Milestone 3, distinguish:
+
+structurally possible
+
+from:
+
+validation-ready
+
+cleanly in the internal model.
+
+Do not calculate the metric value yet.
+
+==================================================
+9. TABLE-LEVEL VALIDATION
+==================================================
+
+Produce a ValidationReport containing at minimum:
+
+source/table identity
+row count
+column count
+mapped canonical fields
+missingness summary
+malformed-value counts
+exact duplicate count
+repeated-ID count
+timestamp parse failures
+metric-specific chronology issue counts
+staffing-key issues where applicable
+unresolved semantic mappings
+blocking issues
+warnings
+
+Make this deterministic and testable.
+
+==================================================
+10. QUALITY FLAGS MUST NOT MUTATE RAW DATA
+==================================================
+
+Raw source tables remain unchanged.
+
+Create derived quality-flag tables or clearly separated normalized views.
+
+The original values must remain traceable.
+
+No destructive cleaning.
+
+==================================================
+11. DATA QUALITY UI
+==================================================
+
+Activate the existing Data Quality navigation item.
+
+Preserve the approved visual system.
+
+Build a concise professional page showing:
+
+A. Validation summary
+- Passed
+- Warnings
+- Blocking issues
+
+B. Data profile
+- rows
+- mapped fields
+- missingness
+- malformed values
+
+C. Duplicate diagnostics
+- exact duplicate rows
+- repeated visit IDs
+
+D. Timing validity
+- door-to-triage
+- door-to-provider
+- LOS
+- boarding
+
+Show counts, not fake analytical outcomes.
+
+E. Capability impact
+Explain which analysis areas are unavailable or limited because of quality issues.
+
+Do not overwhelm the user with every row.
+
+Use expandable/detail views if necessary.
+
+==================================================
+12. TEST FIXTURES
+==================================================
+
+Continue using tiny fictional fixtures under tests/fixtures only.
+
+Add tests covering at least:
+
+A. valid chronology
+B. triage-before-arrival only
+C. provider-before-arrival only
+D. departure-before-arrival only
+E. boarding end-before-decision
+F. malformed timestamps
+G. missing timestamps
+H. exact duplicate rows
+I. repeated visit IDs that are not exact duplicates
+J. negative staffing values
+K. duplicate hourly staffing keys
+L. unresolved disposition values
+M. explicitly resolved LWBS values
+N. explicitly resolved admitted values
+O. missing mapped fields
+P. raw source remains unchanged after validation
+
+Critical test:
+
+Create a fictional visit where triage timing is invalid but provider timing and LOS are valid.
+
+Assert:
+
+door-to-triage eligibility = false
+door-to-provider eligibility = true
+LOS eligibility = true
+
+This is non-negotiable.
+
+==================================================
+13. WVMC-SPECIFIC LOGIC STILL DEFERRED
+==================================================
+
+Do NOT yet implement:
+
+108-row WVMC duplicate removal
+age=999 WVMC exclusion
+Self Pay normalization
+chief complaint recoding
+WVMC structural missingness rules
+WVMC provider-load bands
+WVMC bed bands
+WVMC baseline metric results
+
+Those belong to the WVMC profile / metric-engine milestones.
+
+==================================================
+14. NON-GOALS
+==================================================
+
+Do NOT build:
+
+provider-load calculations
+LWBS rate
+admission rate
+medians
+LOS calculations for dashboard display
+boarding metrics
+staffing outcome relationships
+fairness analysis
+forecasting
+AI explanations
+deployment
+exports
+
+Milestone 3 is validation, not analytics.
+
+==================================================
+15. DEPENDENCY DISCIPLINE
+==================================================
+
+Continue using the current Python 3.12.8 environment.
+
+Do not add dependencies unless genuinely necessary.
+
+If no new dependency is needed, add none.
+
+Rerun the full existing suite after every structural change.
+
+==================================================
+16. GIT DISCIPLINE
+==================================================
+
+Create branch:
+
+feat/validation-quality-engine
+
+Use logical commits.
+
+Working tree must be clean at completion.
+
+Do not commit generated uploads, caches, test artifacts, virtual environments, or secrets.
+
+==================================================
+17. ACCEPTANCE CRITERIA
+==================================================
+
+Milestone 3 is complete only when:
+
+1. Raw tables remain immutable.
+2. Exact duplicates are detected but not generically removed.
+3. Repeated visit IDs are distinguished from exact duplicates.
+4. Field-level malformed values are reported.
+5. Missingness is deterministic.
+6. Metric-specific chronology flags work independently.
+7. A bad triage timestamp does not invalidate provider wait or LOS eligibility.
+8. Disposition values are never silently interpreted.
+9. LWBS/admission capabilities remain blocked until required semantic value mappings exist.
+10. Staffing key/data issues are detected.
+11. Data Quality UI renders professionally.
+12. Approved Overview UI remains unchanged.
+13. Existing Milestone 1 and 2 tests still pass.
+14. New validation tests pass.
+15. Browser workflow has no traceback.
+16. No browser console-breaking errors.
+17. Working tree is clean.
+
+STOP after Milestone 3.
+
+Do not begin the WVMC metric engine automatically.
+
+Report:
+
+- branch name
+- files created/changed
+- validation model
+- semantic-resolution behavior
+- chronology rules implemented
+- duplicate behavior
+- exact automated test result
+- browser inspection findings
+- unresolved issues
+
+Then wait for approval.

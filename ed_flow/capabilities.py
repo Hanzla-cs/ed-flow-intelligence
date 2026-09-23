@@ -1,4 +1,4 @@
-"""Structural readiness only. Does not compute ED metrics or validate values."""
+"""Structural and validation-aware readiness. Never computes ED metric values."""
 from dataclasses import dataclass, replace
 from ed_flow.mapping import CanonicalMapping, suggest_fields, validate_mapping
 from ed_flow.semantics import outcome_ready
@@ -68,7 +68,7 @@ class InputStructureReport:
 
 def validation_report(source, mappings):
     warnings = [f'{t.name}: {note}' for t in source.tables for note in t.warnings]
-    warnings.append('Data types, duplicate policy, missing-value meanings and chronology have not been validated.')
+    warnings.append('This input summary checks structure only. Value, missingness and chronology checks are shown in Data Quality; duplicate-removal policy remains deferred.')
     unresolved = []
     by_name = {m.table_name: m for m in mappings}
     for table in source.tables:

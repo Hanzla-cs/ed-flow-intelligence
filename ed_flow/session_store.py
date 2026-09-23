@@ -50,11 +50,13 @@ class SessionStore:
                 return None
             return item[1]
 
-    def save_mapping(self, owner, token, mapping):
+    def save_mapping(self, owner, token, mapping, expected=None):
         with self._lock:
             state = self.get(owner, token)
             if state is None:
                 raise ValueError('Session expired. Upload the source again.')
+            if expected is not None and next((m for m in state.mappings if m.table_name == mapping.table_name),None) != expected:
+                raise ValueError('Table mapping changed. Review the current field meanings before saving categories.')
             mappings = tuple(m for m in state.mappings if m.table_name != mapping.table_name) + (mapping,)
             deadline, _ = self._items[owner]
             self._items[owner] = (deadline, replace(state, mappings=mappings))

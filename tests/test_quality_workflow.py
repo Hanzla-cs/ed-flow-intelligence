@@ -31,6 +31,7 @@ def quality_response(client,token):
         {'id':'semantic-revision','property':'data','value':0},
         {'id':'quality-table','property':'value','value':'CSV table'},
         {'id':'analysis-revision','property':'data','value':0},
+        {'id':'quality-workspace','property':'style','value':{}},
     ])
 
 
@@ -67,6 +68,22 @@ def test_quality_endpoint_and_explicit_mapping_refresh():
         refreshed = quality_response(client,token)
         assert refreshed.status_code == 200
         assert 'Available with warnings' in refreshed.get_data(as_text=True)
+        STORE.clear(owner)
+
+
+def test_hidden_quality_workspace_skips_validation():
+    with app.server.test_client() as client:
+        owner, source, token, mapping = connected(client)
+        response = invoke(client, '..quality-report.children', [
+            {'id':'source-token','property':'data','value':token},
+            {'id':'mapping-revision','property':'data','value':1},
+            {'id':'semantic-revision','property':'data','value':0},
+            {'id':'quality-table','property':'value','value':'CSV table'},
+            {'id':'analysis-revision','property':'data','value':0},
+            {'id':'quality-workspace','property':'style','value':{'display':'none'}},
+        ])
+        assert response.status_code == 200
+        assert 'No source to validate' in response.get_data(as_text=True)
         STORE.clear(owner)
 
 

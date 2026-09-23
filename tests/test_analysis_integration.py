@@ -233,6 +233,11 @@ def test_verified_wvmc_demo_uses_raw_source_for_overview_and_quality():
         state = STORE.get(owner(client), token)
         assert state.source.original_filename == 'WVMC_ED_Flow_Dataset.xlsx'
         assert next(mapping for mapping in state.mappings if mapping.table_name == 'ED_Visits').confirmed
+        summaries = invoke(client, '..capability-summary.children...validation-summary.children..', {
+            ('source-token', 'data'): token, ('mapping-revision', 'data'): 0,
+            ('semantic-revision', 'data'): 0,
+        }, changed='source-token.data')
+        assert 'Run Analysis to calculate measures' in str(summaries['capability-summary'])
         mapping_view = invoke(client, '..mapping-preview.children...', {
             ('role-selector', 'value'): 'visits', ('table-selector', 'value'): 'ED_Visits',
             ('source-token', 'data'): token,
@@ -263,6 +268,7 @@ def test_verified_wvmc_demo_uses_raw_source_for_overview_and_quality():
             ('source-token', 'data'): token, ('mapping-revision', 'data'): 0,
             ('semantic-revision', 'data'): 0, ('quality-table', 'value'): 'ED_Visits',
             ('analysis-revision', 'data'): revision,
+            ('quality-workspace', 'style'): {},
         }, changed='analysis-revision.data')
         assert '36,119' in str(quality['quality-report'])
         assert '108' in str(quality['quality-report'])

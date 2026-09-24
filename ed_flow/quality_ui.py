@@ -7,6 +7,7 @@ from ed_flow.parsing import raw_key
 from ed_flow.quality_models import Severity
 from ed_flow.semantics import DISPOSITION_TARGETS, category_map, distinct_values, set_dispositions
 from ed_flow.validation import validate_source
+from ed_flow.wvmc_source import is_supported_wvmc_schema
 
 TIMING_LABELS = {
     'triage':'Door-to-triage', 'provider_wait':'Door-to-provider',
@@ -37,7 +38,7 @@ def quality_layout():
         ], className='panel input-empty')),
         html.Section([
             html.H2('Resolve disposition meanings'),
-            html.P('Map exact source values using the data dictionary. Nothing is preselected or inferred. Unknown remains unresolved.'),
+            html.P('Review exact source values against the data dictionary. Supported schema meanings are shown; unknown values remain unresolved.'),
             html.Div(id='disposition-form'),
             dcc.Checklist(id='confirm-dispositions', options=[{
                 'label':' I confirm these meanings from the source definition; any unselected values remain unresolved.', 'value':'confirmed'}], value=[]),
@@ -121,7 +122,7 @@ def render_report(report, capabilities, source, analysis=None):
     if analysis and analysis.table_name == report.table_name and analysis.staffing_audit:
         audit = analysis.staffing_audit
         parts.append(html.Section([
-            html.H2('WVMC hourly staffing reconciliation'),
+            html.H2('Hourly staffing reconciliation'),
             data_table(['Source-backed check', 'Count / coverage'], [
                 ('Hourly staffing rows', f'{audit.source_rows:,}'),
                 ('Duplicate hourly keys', f'{audit.duplicate_hourly_keys:,}'),
@@ -183,6 +184,8 @@ def register_quality_callbacks(app):
             return html.Div([html.H2('Table role is unresolved'),html.P('Select and confirm a role in Data input. No semantic meaning is inferred.')],className='panel input-section'),'',{'display':'none'},None,[]
         capabilities = detect_capabilities(state.source,mappings,reports)
         rendered = render_report(report,capabilities,state.source,state.analysis)
+        if is_supported_wvmc_schema(state.source):
+            return rendered,'',{'display':'none'},None,[]
         if not report.mapping.confirmed or 'disposition' not in dict(report.mapping.fields):
             return rendered,'',{'display':'none'},None,[]
         table = next(t for t in state.source.tables if t.name == name)

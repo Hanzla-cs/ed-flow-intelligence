@@ -9,10 +9,14 @@ def test_application_serves_layout():
     assert b'Emergency Department Overview' in response.data
 
 
-def test_preview_cannot_be_mistaken_for_completed_analysis():
+def test_clean_session_shows_only_upload_workflow():
     payload = app.server.test_client().get('/_dash-layout').get_data(as_text=True)
-    for notice in ('no analysis has been run', 'not WVMC findings', 'Not connected', 'Unconfirmed'):
-        assert notice in payload
+    assert 'Upload an ED operational dataset to begin analysis.' in payload
+    assert 'Load WVMC Synthetic Demo' not in payload
+    assert 'Load Fictional Demo' not in payload
+    assert 'Illustrative fixture' not in payload
+    assert 'demand-chart' not in payload
+    assert 'load-chart' not in payload
 
 
 def test_local_stylesheet_and_dependency_manifest_are_served():
@@ -37,10 +41,10 @@ def test_unimplemented_actions_are_disabled():
 
     layout = app.server.test_client().get('/_dash-layout').get_json()
     buttons = [node for node in walk(layout) if node.get('type') == 'Button']
-    # Run Analysis requires a mapped source; future-work controls stay disabled.
+    # Analytical navigation and Run Analysis require a validated uploaded source.
     disabled = [node for node in buttons if node['props'].get('disabled')]
     disabled_ids = {node['props'].get('id') for node in disabled}
     assert {'run-analysis', 'quality-run-analysis'}.issubset(disabled_ids)
-    assert len(disabled_ids) == 7
+    assert {'overview-nav','data-nav','nav-flow','nav-capacity','nav-lwbs','nav-methodology'}.issubset(disabled_ids)
     enabled_ids = {node['props'].get('id') for node in buttons if not node['props'].get('disabled')}
-    assert {'open-data','data-nav','confirm-mapping','clear-source'}.issubset(enabled_ids)
+    assert {'open-data','confirm-mapping','clear-source','validate-source'}.issubset(enabled_ids)

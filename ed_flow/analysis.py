@@ -9,7 +9,7 @@ from ed_flow.populations import build_wvmc_dataset
 from ed_flow.staffing import join_wvmc_staffing
 from ed_flow.validation import validate_table
 from ed_flow.wvmc_profile import WVMCProfile
-from ed_flow.wvmc_source import is_wvmc_source, staffing_view
+from ed_flow.wvmc_source import is_supported_wvmc_schema, staffing_view
 
 
 @dataclass(frozen=True)
@@ -81,7 +81,7 @@ def run_analysis(source, table, mapping, profile=WVMCProfile()):
         else 'No visits have valid arrival-to-provider timing.')
 
     staffing_audit = None
-    if is_wvmc_source(source):
+    if is_supported_wvmc_schema(source):
         capacity_source, capacity_table, capacity_mapping = staffing_view(source)
         capacity_report = validate_table(capacity_source, capacity_table, capacity_mapping)
         joined = join_wvmc_staffing(dataset, capacity_source, capacity_table, capacity_report)

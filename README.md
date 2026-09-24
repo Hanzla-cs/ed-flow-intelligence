@@ -2,7 +2,7 @@
 
 Emergency Department operations prototype for Wasatch Valley Medical Center.
 The browser workflow connects source upload, field mapping, validation,
-deterministic WVMC v1 metrics, and source-backed Overview charts.
+deterministic WVMC v1 metrics, and a source-backed Operations Command Center with Historical Replay.
 **Public prototype URL:** https://ed-flow-intelligence-demo.onrender.com/
 Use synthetic or de-identified data only. The original professor-supplied WVMC
 synthetic workbook is bundled unchanged and its golden reconciliation is
@@ -106,7 +106,7 @@ V1 analysis supports the documented WVMC-format XLSX structure: `ED_Visits`
 with its original 30 headers and `Hourly_Staffing` with its original eight
 headers, in the documented order. Values and row counts may differ. Other
 files are rejected with a clear structure or format error.
-After analysis, Overview, Flow, Capacity, LWBS, Data Quality, and Methodology
+After analysis, Command Center, Flow, Capacity, LWBS, Data Quality, and Methodology
 use the current uploaded snapshot. Export remains disabled. The Dataset selector
 identifies the current uploaded source; it has one option at a time.
 No clinical recommendations, staffing assignments, composite scores, or causal
@@ -123,9 +123,9 @@ conclusions are produced.
 4. The supported schema supplies the documented field and disposition mappings,
    independently of the original file hash. Leave the time basis unresolved unless documented.
 5. Click **Validate Source** to confirm supported structure and inspect the validation summary.
-6. Click **Run Analysis**. The Overview shows
-   source-derived metric cards, daily arrivals, and provider-wait points when
-   inputs exist. Missing metrics display Not calculable and the reason.
+6. Click **Run Analysis** to enter **Command Center**. Choose a historical date and hour,
+   or use Previous Hour / Next Hour. All nine operating measures recalculate from the upload.
+   Open a surfaced signal’s **Evidence from this dataset** section to inspect its rule and source rows.
 7. Review Flow, Capacity, LWBS, Data Quality, and Methodology. Each section uses
    the current uploaded analysis.
 8. Use **Reset analysis** to return to an uncalculated view while keeping the source and
@@ -173,8 +173,7 @@ server, run `node tests/browser_upload.cjs` with Node Playwright and Chrome.
 Set `ED_FLOW_BASE_URL` to the public URL to run the same two isolated browser
 sessions against Render.
 Export remains disabled. Analytical sections are gated until a successful run.
-The Dataset selector only identifies the current source. No staffing
-recommendations are generated.
+The Dataset selector only identifies the current source. Signals show conservative operational considerations under local policy, without causal claims or staffing assignments.
 
 ## Source control
 
@@ -182,3 +181,21 @@ The private [GitHub repository](https://github.com/Hanzla-cs/ed-flow-intelligenc
 preserves the environment setup, Overview, ingestion, input UI, validation,
 metric engine, and functional integration history. `main` deploys to the
 Render prototype. Milestone branches remain available locally.
+
+## Historical replay
+
+Arrivals cover the selected hour; reconstructed census, confirmed waiting and admitted boarding
+are evaluated at its start using valid half-open timestamp intervals. Staffing and bed values
+require a unique exact-hour match and are never carried forward. Missing interval endpoints
+are excluded, so reconstructed counts are lower bounds. Blank provider timestamps do not confirm
+waiting. Source timezone remains unresolved. Final LWBS outcomes are retrospective arrival-cohort evidence.
+
+The three rules are arrivals/provider >2.0, actual RNs below scheduled, and admitted boarders >0
+coinciding with zero available inpatient beds. Signals expose evidence, operational relevance,
+conservative considerations and interpretation boundaries. No rule implies causation.
+
+Browser acceptance: generate the six-row synthetic test workbook with
+`tests.test_replay.replay_workbook`, save it as `artifacts/synthetic-replay.xlsx`, then run
+`node tests/browser_replay.cjs`. Set `ED_FLOW_BASE_URL` to the public URL for deployed acceptance.
+This checks the original workbook, next/previous hour, all supporting pages, replacement with
+a different upload, all three signal evidence sections and mobile layout.

@@ -30,7 +30,7 @@ def quality_layout():
         dcc.Dropdown(id='quality-table', options=[], value=None, clearable=False,
                      placeholder='Upload and confirm a source in Data input'),
         html.Div([html.Button('Run Analysis', id='quality-run-analysis', className='input-primary', disabled=True),
-                  html.Span('WVMC v1 profile · results appear on Overview', className='quality-run-hint')], className='quality-run-row'),
+                  html.Span('WVMC v1 profile · results appear in Command Center', className='quality-run-hint')], className='quality-run-row'),
         html.Div(id='quality-analysis-message', role='status'),
         html.Div(id='quality-run-readiness', role='status'),
         html.Div(id='quality-report', children=html.Div([

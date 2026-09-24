@@ -1,0 +1,136 @@
+"""Small historical command center; all values use the current uploaded snapshot."""
+from datetime import datetime, timedelta
+from dash import Input, Output, State, ctx, dcc, html
+from ed_flow.input_ui import STORE, owner_id
+from ed_flow.replay import conditions
+
+
+def command_layout():
+    return html.Section([
+        html.Div([
+            html.Div([html.Label('Historical date', htmlFor='replay-date'),
+                      dcc.DatePickerSingle(id='replay-date', display_format='YYYY-MM-DD')]),
+            html.Div([html.Label('Hour (source time)', htmlFor='replay-hour'),
+                      dcc.Dropdown(id='replay-hour', options=[{'label':f'{h:02d}:00', 'value':h} for h in range(24)],
+                                   value=0, clearable=False)]),
+            html.Button('Previous Hour', id='replay-previous', disabled=True),
+            html.Button('Next Hour', id='replay-next', disabled=True),
+        ], className='replay-controls panel'),
+        html.Div(id='replay-content', **{'aria-live':'polite'}),
+    ], id='command-center')
+
+
+def fmt(value):
+    if value is None:
+        return 'Not calculable'
+    return f'{value:,.2f}'.rstrip('0').rstrip('.') if not isinstance(value, int) else f'{value:,}'
+
+
+def row_evidence(label, rows):
+    ids = [item[0] if isinstance(item, tuple) else item for item in rows]
+    return html.P(f'{label}: {len(ids):,} rows. ED_Visits source rows: ' +
+                  (', '.join(map(str, ids[:100])) + (' … (first 100 shown)' if len(ids) > 100 else '') if ids else 'none'))
+
+
+def render_conditions(snapshot, selected):
+    data = snapshot.replay
+    c = conditions(data, selected)
+    cards = [
+        ('Arrivals this hour', c['arrivals'], 'Observed arrivals in the selected hour'),
+        ('Reconstructed active ED census', c['active'], 'At hour start; valid arrival / departure intervals only'),
+        ('Confirmed waiting for provider', c['waiting'], 'At hour start; known future provider time and valid ED interval'),
+        ('Arrivals per on-duty provider', c['load'], f"Providers on duty: {fmt(c['providers'])}; zero providers makes ratio unavailable"),
+        ('RN scheduled', c['scheduled'], 'Exact hourly staffing snapshot'),
+        ('RN actual', c['actual'], 'Exact hourly staffing snapshot'),
+        ('RN shortfall', c['shortfall'], 'max(0, scheduled − actual)'),
+        ('Reconstructed admitted boarding count', c['boarding'], 'At hour start; admission decision ≤ time < departure'),
+        ('Inpatient beds available', c['beds'], 'Exact hourly snapshot; no bed-type compatibility inferred'),
+    ]
+    wait = f"Confirmed waiting: {c['waiting']}; median elapsed wait at hour start: {fmt(c['wait_median'])} minutes."
+    staffing = (f"Hourly_Staffing source row {c['staffing_row']}." if c['staffing_row'] else
+                'No unique usable staffing snapshot for this hour. Missing values are not zero.')
+    signals = []
+    def signal(title, happening, evidence, why, consideration, boundary):
+        signals.append(html.Article([
+            html.Div('RULE MET · HISTORICAL OBSERVATION', className='eyebrow'), html.H3(title),
+            html.H4('What is happening'), html.P(happening),
+            html.Details([html.Summary('Evidence from this dataset'), *evidence,
+                          html.P(staffing), html.P(f'Source: {snapshot.filename} · {selected:%Y-%m-%d %H:00}')]),
+            html.H4('Why it matters operationally'), html.P(why),
+            html.H4('Operational consideration'), html.P(consideration),
+            html.H4('Interpretation boundary'), html.P(boundary + ' This observed association does not establish causation.'),
+        ], className='panel signal-card'))
+    if c['provider_signal']:
+        signal('Provider Capacity Pressure', f"{fmt(c['load'])} arrivals per provider exceeds the WVMC >2.0 threshold.",
+               [html.P(f"{c['arrivals']} arrivals / {fmt(c['providers'])} on-duty providers. {wait}"),
+                row_evidence('Arrivals', c['arrival_rows']), row_evidence('Confirmed waiting', c['waiting_rows'])],
+               'Demand per on-duty provider can warrant a review of coverage alongside the observed queue.',
+               'Review provider coverage through the normal escalation process.',
+               'The hourly ratio is not a patient assignment or a measure of provider productivity. Waiting is a reconstructed lower bound.')
+    if c['rn_signal']:
+        signal('RN Staffing Mismatch', f"Actual RNs are {fmt(c['shortfall'])} below the scheduled count.",
+               [html.P(f"Scheduled: {fmt(c['scheduled'])}; actual: {fmt(c['actual'])}; shortfall: {fmt(c['shortfall'])}. {wait}"),
+                html.P(f"Observed LWBS outcomes among this hour's arrivals: {len(c['lwbs_rows'])} / {c['arrivals']}. These outcomes may occur later."),
+                row_evidence('LWBS arrival cohort', c['lwbs_rows']), row_evidence('Confirmed waiting', c['waiting_rows'])],
+               'A difference between planned and actual coverage warrants verification against local needs.',
+               'Verify coverage and available staffing options under local policy.',
+               'Headcounts do not establish required staffing, acuity, skill mix, or whether an RN shortfall caused waiting or LWBS. Small hourly cohorts are descriptive only.')
+    if c['boarding_signal']:
+        signal('Boarding / Inpatient Capacity Bottleneck', f"{c['boarding']} reconstructed admitted boarders coincide with zero available inpatient beds.",
+               [html.P(f"Rule: boarding count >0 and beds available =0. Longest elapsed boarding at hour start: {fmt(c['boarding_max'])} minutes."),
+                row_evidence('Admitted boarding intervals', c['boarding_rows'])],
+               'Boarding occupies ED space while placement coordination may be constrained.',
+               'Review bed-status accuracy and ED/inpatient placement coordination.',
+               'Decision-to-departure intervals are a boarding proxy. The bed snapshot does not establish bed suitability or explain an individual placement delay.')
+    states = [f"Provider: {'rule met' if c['provider_signal'] else 'not calculable' if c['load'] is None else 'rule not met'}",
+              f"RN: {'rule met' if c['rn_signal'] else 'not calculable' if c['shortfall'] is None else 'rule not met'}",
+              f"Boarding / beds: {'rule met' if c['boarding_signal'] else 'not calculable' if c['beds'] is None else 'rule not met'}"]
+    return [html.P(f'{selected:%Y-%m-%d %H:00}–{selected + timedelta(hours=1):%H:00} · Historical replay, not live monitoring', className='replay-time'),
+        html.P('Arrivals use the full selected hour. Census, waiting and boarding use its start. Staffing and bed counts are hourly snapshots; their within-hour measurement time is unspecified.'),
+        html.Div([html.Article([html.H3(label), html.Strong(fmt(value)), html.P(note)],
+                              className='panel command-metric', **{'data-measure':key})
+                  for key, (label, value, note) in zip(
+                      ('arrivals','active','waiting','load','scheduled','actual','shortfall','boarding','beds'), cards)], className='command-metrics'),
+        html.H2('Operational signals'), html.P(' · '.join(states)),
+        *(signals or [html.Div('No calculable signal rule is met for this hour. This does not establish that operations were unconstrained.', className='panel signal-card')]),
+        html.Details([html.Summary('Reconstruction limits and source evidence'),
+            html.P('Exact duplicate removal and timing eligibility follow the existing WVMC v1 engine. Missing or invalid interval endpoints are excluded, not imputed. Counts are lower bounds, not a complete queue or occupancy census. A blank provider timestamp does not confirm waiting, including LWBS visits.'),
+            html.P('The first and last hours may be partial. Patients outside the workbook observation window are unknown. Zero means no eligible source intervals were found; it does not prove no patients were present. Source timezone and DST are unresolved; no timezone conversion is performed.'),
+            html.P('LWBS evidence describes final outcomes for arrivals in this hour, not departures during it. Historical replay uses later-recorded endpoints and is not a real-time prediction. Unknown disposition values are not counted as confirmed admissions or LWBS.'),
+            html.P('Provider rule: arrivals/provider >2.0. RN rule: scheduled > actual. Boarding rule: admitted boarders >0 and beds available =0. These conservative prototype rules do not establish causation or prescribe staffing assignments.'),
+            html.P(staffing + ' ' + data.staffing_issue),
+            html.Ul([html.Li(f'{label}: {count:,}') for label, count in data.exclusions]),
+            row_evidence('Active ED intervals', c['active_rows']), row_evidence('Waiting intervals', c['waiting_rows']),
+            row_evidence('Boarding intervals', c['boarding_rows']),
+            html.P(f'Source SHA-256: {snapshot.source_hash}')], className='panel replay-limits')]
+
+
+def register_command_callbacks(app):
+    @app.callback(Output('replay-date','date'), Output('replay-date','min_date_allowed'),
+                  Output('replay-date','max_date_allowed'), Output('replay-hour','value'),
+                  Output('replay-previous','disabled'), Output('replay-next','disabled'),
+                  Output('replay-content','children'),
+                  Input('source-token','data'), Input('analysis-revision','data'),
+                  Input('mapping-revision','data'), Input('semantic-revision','data'),
+                  Input('replay-date','date'), Input('replay-hour','value'),
+                  Input('replay-previous','n_clicks'), Input('replay-next','n_clicks'))
+    def replay(token, revision, mapping, semantic, date, hour, previous, next_):
+        state = STORE.get(owner_id(), token)
+        snapshot = state.analysis if state else None
+        data = snapshot.replay if snapshot else None
+        if data is None:
+            return None, None, None, 0, True, True, ('Historical replay is unavailable: no compatible source-local timeline.' if snapshot else [])
+        if ctx.triggered_id in ('source-token','analysis-revision','mapping-revision','semantic-revision') or not date:
+            selected = data.first
+        else:
+            try:
+                selected = datetime.fromisoformat(date[:10]).replace(hour=int(hour or 0))
+            except (ValueError, TypeError):
+                selected = data.first
+            if ctx.triggered_id == 'replay-previous':
+                selected -= timedelta(hours=1)
+            elif ctx.triggered_id == 'replay-next':
+                selected += timedelta(hours=1)
+        selected = min(data.last, max(data.first, selected))
+        return (selected.date().isoformat(), data.first.date().isoformat(), data.last.date().isoformat(),
+                selected.hour, selected == data.first, selected == data.last, render_conditions(snapshot, selected))

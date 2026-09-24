@@ -10,6 +10,7 @@ from ed_flow.staffing import join_wvmc_staffing
 from ed_flow.validation import validate_table
 from ed_flow.wvmc_profile import WVMCProfile
 from ed_flow.wvmc_source import is_supported_wvmc_schema, staffing_view
+from ed_flow.replay import build_replay
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class AnalysisSnapshot:
     arrivals_unavailable_reason: str = ''
     waits_unavailable_reason: str = ''
     staffing_audit: StaffingAudit | None = None
+    replay: object = None
 
     def result(self, metric_id):
         return next((item for item in self.results if item.metric_id == metric_id), None)
@@ -81,10 +83,12 @@ def run_analysis(source, table, mapping, profile=WVMCProfile()):
         else 'No visits have valid arrival-to-provider timing.')
 
     staffing_audit = None
+    replay = None
     if is_supported_wvmc_schema(source):
         capacity_source, capacity_table, capacity_mapping = staffing_view(source)
         capacity_report = validate_table(capacity_source, capacity_table, capacity_mapping)
         joined = join_wvmc_staffing(dataset, capacity_source, capacity_table, capacity_report)
+        replay = build_replay(dataset, capacity_report, joined)
         staffing_audit = StaffingAudit(capacity_table.row_count,
             capacity_report.staffing_keys.duplicates.excess_rows,
             sum(gap.missing_hours for gap in capacity_report.staffing_keys.gaps),
@@ -93,4 +97,4 @@ def run_analysis(source, table, mapping, profile=WVMCProfile()):
 
     return AnalysisSnapshot(source.sha256, source.run_id, source.original_filename,
         table.name, mapping, profile.version, results, arrivals, provider_waits,
-        arrival_reason, wait_reason, staffing_audit)
+        arrival_reason, wait_reason, staffing_audit, replay)

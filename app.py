@@ -7,8 +7,9 @@ from ed_flow.quality_ui import quality_layout, register_quality_callbacks
 from ed_flow.analysis_ui import register_analysis_callbacks
 from ed_flow.input_ui import STORE
 from ed_flow.upload_http import register_upload_route
+from ed_flow.command_ui import command_layout, register_command_callbacks
 
-app = Dash(__name__, title='ED Flow Intelligence | Overview', update_title=None)
+app = Dash(__name__, title='ED Flow Intelligence | Command Center', update_title=None)
 server = app.server
 server.secret_key = secrets.token_hex(32)
 server.config.update(MAX_CONTENT_LENGTH=29 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
@@ -27,7 +28,7 @@ app.layout = html.Div([
         html.Div([html.Div('∿', className='brand-mark'), html.Div([html.Strong('ED FLOW'), html.Span('INTELLIGENCE')])], className='brand'),
         html.Div('OPERATIONS WORKSPACE', className='nav-caption'),
         html.Nav([
-            html.Button([html.Span('▦', className='nav-icon'), 'Overview', html.Span('01', className='nav-number')], id='overview-nav', disabled=True, className='nav-item'),
+            html.Button([html.Span('▦', className='nav-icon'), 'Command Center', html.Span('01', className='nav-number')], id='overview-nav', disabled=True, className='nav-item'),
             *[html.Button([html.Span(icon, className='nav-icon'), label], id='data-nav' if label == 'Data Quality' else 'nav-'+label.lower(), disabled=True, className='nav-item') for icon, label in [('⇄','Flow'), ('▤','Capacity'), ('↗','LWBS'), ('◇','Data Quality'), ('≡','Methodology')]],
         ], **{'aria-label':'Primary navigation'}),
         html.Div([html.Div([html.Span(className='dot cyan'), 'UPLOAD REQUIRED'], id='sidebar-mode', className='sidebar-status'), html.P('Upload an ED operational dataset to begin analysis.', id='sidebar-caption'), html.Small('Synthetic data only.\nNo clinical decision support.')], className='sidebar-bottom'),
@@ -36,13 +37,15 @@ app.layout = html.Div([
     html.Div([
         html.Header([html.Div([html.Span('Workspace'), html.Span('/', className='slash'), html.Strong('Data input', id='nav-location')]), html.Div([html.Span(className='dot cyan'), 'Synthetic Operations Prototype', html.Span('WV', className='avatar')], className='topbar-right')], className='topbar'),
         html.Main([
-            html.Div([html.Div([html.P('ED FLOW INTELLIGENCE', className='eyebrow'), html.H1('Emergency Department Overview'), html.P('Uploaded ED operational dataset', className='subtitle')]), html.Div(id='heading-badges', className='heading-badges')], className='page-heading'),
+            html.Div([html.Div([html.P('ED FLOW INTELLIGENCE', className='eyebrow'), html.H1('Command Center'), html.P('Historical operating conditions from your uploaded workbook', className='subtitle')]), html.Div(id='heading-badges', className='heading-badges')], className='page-heading'),
             html.Div([
                 html.Div([html.Label('DATASET', htmlFor='dataset'), html.Select([html.Option('No source selected', value='pending')], id='dataset', **{'aria-label':'Dataset'})], className='dataset-control'),
                 html.Div([html.Button('Analyze Another Dataset', id='open-data', title='Upload and validate another supported workbook'),
                           html.Button('Reset analysis', id='reset-analysis', style={'display':'none'}),
-                          html.Button('↓  Export Summary', disabled=True, className='primary-button', title='Export is not available in this integration gate')], className='actions'),
+], className='actions'),
             ], className='toolbar'),
+            command_layout(),
+            html.Div([
             html.Div(id='overview-notice', className='preview-notice', role='status'),
             html.Div(id='kpi-grid', className='metrics-grid'),
             html.Div(id='charts-grid', className='charts-grid'),
@@ -51,6 +54,7 @@ app.layout = html.Div([
                 html.Section(id='overview-analysis-status', className='panel analysis-status'),
             ], className='bottom-grid'),
             html.Footer(id='overview-footer'),
+            ], style={'display':'none'}),
         ], id='main-content', style={'display':'none'}),
         input_layout(),
         quality_layout(),
@@ -60,6 +64,7 @@ app.layout = html.Div([
 register_callbacks(app)
 register_quality_callbacks(app)
 register_analysis_callbacks(app)
+register_command_callbacks(app)
 register_upload_route(server, STORE, owner_id)
 
 if __name__ == '__main__':

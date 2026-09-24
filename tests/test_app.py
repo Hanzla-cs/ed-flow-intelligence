@@ -6,7 +6,7 @@ def test_application_serves_layout():
     assert client.get('/').status_code == 200
     response = client.get('/_dash-layout')
     assert response.status_code == 200
-    assert b'Emergency Department Overview' in response.data
+    assert b'Command Center' in response.data
 
 
 def test_clean_session_shows_only_upload_workflow():

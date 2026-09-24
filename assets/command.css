@@ -1,0 +1,24 @@
+.replay-controls {display:flex;align-items:end;gap:16px;padding:20px;flex-wrap:wrap;margin-bottom:20px}
+.replay-controls label {display:block;margin-bottom:8px;color:#aab8ca;font-size:12px}
+.replay-controls>div {min-width:185px}
+.replay-controls button {min-height:42px;padding:10px 18px}
+.replay-controls .DateInput_input {font-size:15px;background:#172332;color:#edf5ff;border-color:#34455b}
+.replay-controls .SingleDatePickerInput {background:#172332;border:1px solid #34455b;border-radius:5px}
+.replay-controls .Select-control {background:#172332;color:#edf5ff;border-color:#34455b}
+.replay-controls .Select-value-label {color:#edf5ff!important}
+.replay-controls .Select-menu-outer {background:#172332;color:#edf5ff}
+.command-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0 30px}
+.command-metric {padding:20px;border-top:2px solid #3faeae}
+.command-metric h3 {font-size:13px;color:#bac7d8;min-height:32px;margin:0 0 14px}
+.command-metric strong {font-size:30px;color:#f0f6ff;font-variant-numeric:tabular-nums}
+.command-metric p {font-size:12px;color:#9eafc3;line-height:1.6}
+.signal-card {padding:24px;margin:16px 0;border-left:3px solid #e1ad5d}
+.signal-card h3 {font-size:20px;margin:10px 0 20px}
+.signal-card h4 {font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#b9c9dc;margin:20px 0 8px}
+#replay-content p {line-height:1.65;color:#adbed1;overflow-wrap:anywhere}
+.signal-card details {padding:16px;background:#101b29;border:1px solid #304356;border-radius:6px}
+#command-center summary {cursor:pointer;color:#79d6d1;padding:6px 0;font-weight:600}
+.replay-time {font-size:18px;color:#e1edf9!important;font-weight:600}
+.replay-limits {padding:20px;margin-top:24px;font-size:13px;line-height:1.7}
+@media(max-width:900px) {.command-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px) {.command-metrics {grid-template-columns:1fr}.replay-controls>div {width:100%}.replay-controls button {flex:1}.signal-card {padding:16px}}

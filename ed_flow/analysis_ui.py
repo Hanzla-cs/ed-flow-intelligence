@@ -76,7 +76,7 @@ def register_analysis_callbacks(app):
                 table = next(table for table in state.source.tables if table.name == mapping.table_name)
                 snapshot = run_analysis(state.source, table, mapping)
                 STORE.save_analysis(owner_id(), token, snapshot, state.mappings)
-                message = f'Analysis complete for {state.source.original_filename}. Overview now shows calculated results.'
+                message = f'Analysis complete for {state.source.original_filename}. Command Center now shows calculated operating conditions.'
         except (ValueError, StopIteration) as exc:
             message = str(exc) if isinstance(exc, ValueError) else 'The selected table is no longer available.'
             return no_update, message, message

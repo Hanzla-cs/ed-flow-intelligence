@@ -52,7 +52,7 @@ def input_layout():
         html.Div([html.Div([html.P('ED FLOW INTELLIGENCE', className='eyebrow'),
             html.H1('Data input & inspection'),
             html.P('Understand the source before running analysis.', className='subtitle')]),
-            html.Button('← Back to Overview', id='back-overview', disabled=True)], className='page-heading'),
+            html.Button('← Enter Command Center', id='back-overview', disabled=True)], className='page-heading'),
         html.Div([html.Strong('Inspect, confirm, then run. '),
             'Field and outcome meanings stay explicit. Run Analysis uses the WVMC v1 rule profile and keeps the raw source unchanged.'],
             className='preview-notice input-notice'),
@@ -189,7 +189,7 @@ def register_callbacks(app):
                 render_section(state.analysis, page) if section else '',
                 *('nav-item active' if page == name else 'nav-item'
                   for name in ('overview','quality','flow','capacity','lwbs','methodology')),
-                {'input':'Data input','quality':'Data Quality','overview':'Overview',
+                {'input':'Data input','quality':'Data Quality','overview':'Command Center',
                  'flow':'Flow','capacity':'Capacity','lwbs':'LWBS','methodology':'Methodology'}[page],
                 {'input':'#data-workspace','quality':'#quality-workspace','overview':'#main-content'}[page]
                 if not section else '#section-workspace')

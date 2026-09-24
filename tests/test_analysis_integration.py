@@ -1,28 +1,26 @@
-"""End-to-end Dash callbacks from source bytes to MetricResult-backed Overview."""
+"""Public V1 path: upload, validate, run, navigate, replace source."""
 import base64
-import csv
-from io import StringIO
-from pathlib import Path
+from datetime import datetime, timedelta
+from io import BytesIO
+
+from openpyxl import Workbook
 
 from app import app
 from ed_flow.input_ui import STORE
-from ed_flow.metrics import MetricResult
-
-DEMO = Path(__file__).resolve().parents[1] / 'data/demo/fictional_ed_demo.xlsx'
+from ed_flow.wvmc_source import WORKBOOK_PATH, VISIT_COLUMNS, STAFFING_COLUMNS
 
 
-def invoke(client, prefix, values, *, states=None, changed=None):
+def invoke(client, prefix, values, *, changed):
     key = next(key for key in app.callback_map if key.startswith(prefix))
     spec = app.callback_map[key]
     outputs = spec['output'] if isinstance(spec['output'], list) else [spec['output']]
-    state_values = states or {}
     payload = {
         'output': key,
         'outputs': [{'id': item.component_id, 'property': item.component_property} for item in outputs],
         'inputs': [dict(id=item['id'], property=item['property'],
-                        value=values[(item['id'], item['property'])]) for item in spec['inputs']],
+                        value=values.get((item['id'], item['property']))) for item in spec['inputs']],
         'state': [dict(id=item['id'], property=item['property'],
-                       value=state_values[(item['id'], item['property'])]) for item in spec['state']],
+                       value=values.get((item['id'], item['property']))) for item in spec['state']],
         'changedPropIds': [changed],
     }
     response = client.post('/_dash-update-component', json=payload)
@@ -30,82 +28,47 @@ def invoke(client, prefix, values, *, states=None, changed=None):
     return response.get_json()['response']
 
 
-def source(client, content, filename, *, demo=False):
-    contents = None if demo else 'data:application/octet-stream;base64,' + base64.b64encode(content).decode()
+def owner(client):
+    with client.session_transaction() as cookie:
+        return cookie['input_owner']
+
+
+def upload(client, content, name):
+    encoded = 'data:application/octet-stream;base64,' + base64.b64encode(content).decode()
     result = invoke(client, '..source-token.data...', {
-        ('source-upload', 'contents'): contents,
-        ('clear-source', 'n_clicks'): 0,
-        ('load-demo', 'n_clicks'): int(demo),
-        ('load-wvmc-overview', 'n_clicks'): 0,
-        ('load-wvmc', 'n_clicks'): 0,
-    }, states={('source-upload', 'filename'): filename},
-        changed='load-demo.n_clicks' if demo else 'source-upload.contents')
+        ('source-upload','contents'): encoded, ('clear-source','n_clicks'): 0,
+        ('open-data','n_clicks'): 0, ('source-upload','filename'): name,
+    }, changed='source-upload.contents')
     return result['source-token']['data']
 
 
-def wvmc_source(client):
-    result = invoke(client, '..source-token.data...', {
-        ('source-upload', 'contents'): None,
-        ('clear-source', 'n_clicks'): 0,
-        ('load-demo', 'n_clicks'): 0,
-        ('load-wvmc-overview', 'n_clicks'): 1,
-        ('load-wvmc', 'n_clicks'): 0,
-    }, states={('source-upload', 'filename'): None}, changed='load-wvmc-overview.n_clicks')
-    return result['source-token']['data']
+def validate(client, token):
+    return invoke(client, '..validation-revision.data...', {
+        ('validate-source','n_clicks'): 1, ('source-token','data'): token,
+        ('validation-revision','data'): 0,
+    }, changed='validate-source.n_clicks')
 
 
-def confirm(client, token, table):
-    result = invoke(client, '..mapping-revision.data...', {
-        ('confirm-mapping', 'n_clicks'): 1,
-        ('role-selector', 'value'): 'visits',
-        ('table-selector', 'value'): table,
-        ('source-token', 'data'): token,
-    }, states={
-        ('time-kind', 'value'): 'unresolved',
-        ('time-description', 'value'): '',
-        ('semantic-confirmation', 'value'): ['confirmed'],
-        ('mapping-revision', 'data'): 0,
-    }, changed='confirm-mapping.n_clicks')
-    assert result['mapping-revision']['data'] == 1
+def ready(client, token):
+    return invoke(client, '..run-analysis.disabled...', {
+        ('source-token','data'): token, ('validation-revision','data'): 1,
+        ('table-selector','value'): 'ED_Visits', ('quality-table','value'): 'ED_Visits',
+    }, changed='validation-revision.data')
 
 
-def execute(client, token, table, *, reset=False, revision=0):
-    result = invoke(client, '..analysis-revision.data...', {
-        ('run-analysis', 'n_clicks'): 0 if reset else 1,
-        ('quality-run-analysis', 'n_clicks'): 0,
-        ('reset-analysis', 'n_clicks'): 1 if reset else 0,
-    }, states={
-        ('source-token', 'data'): token,
-        ('table-selector', 'value'): table,
-        ('quality-table', 'value'): table,
-        ('analysis-revision', 'data'): revision,
-    }, changed='reset-analysis.n_clicks' if reset else 'run-analysis.n_clicks')
-    return result['analysis-revision']['data']
+def run(client, token):
+    return invoke(client, '..analysis-revision.data...', {
+        ('run-analysis','n_clicks'): 1, ('quality-run-analysis','n_clicks'): 0,
+        ('reset-analysis','n_clicks'): 0, ('source-token','data'): token,
+        ('table-selector','value'): 'ED_Visits', ('quality-table','value'): 'ED_Visits',
+        ('analysis-revision','data'): 0,
+    }, changed='run-analysis.n_clicks')
 
 
-def overview(client, token, revision=0):
+def overview(client, token, revision):
     return invoke(client, '..kpi-grid.children...', {
-        ('source-token', 'data'): token,
-        ('analysis-revision', 'data'): revision,
-        ('mapping-revision', 'data'): 1,
-        ('semantic-revision', 'data'): 0,
+        ('source-token','data'): token, ('analysis-revision','data'): revision,
     }, changed='analysis-revision.data')
-
-
-def component(tree, target_id):
-    if isinstance(tree, dict):
-        if tree.get('props', {}).get('id') == target_id:
-            return tree
-        for child in tree.values():
-            found = component(child, target_id)
-            if found:
-                return found
-    if isinstance(tree, list):
-        for child in tree:
-            found = component(child, target_id)
-            if found:
-                return found
-    return None
 
 
 def card_value(view, index):
@@ -113,166 +76,104 @@ def card_value(view, index):
     return card['props']['children'][1]['props']['children'][0]['props']['children']
 
 
-def owner(client):
-    with client.session_transaction() as cookie:
-        return cookie['input_owner']
+def variant_workbook():
+    """Two different synthetic visits with the identical supported V1 sheet schema."""
+    workbook = Workbook(write_only=True)
+    visits = workbook.create_sheet('ED_Visits')
+    visits.append(VISIT_COLUMNS)
+    start = datetime(2025, 7, 1, 9)
+    for number, disposition in ((1, 'Admitted'), (2, 'LWBS')):
+        row = dict(visit_id=f'VARIANT-{number}', arrival_datetime=start + timedelta(hours=number-1),
+                   arrival_date=start, arrival_hour=8+number, age=35, esi_acuity=3,
+                   disposition=disposition, payer='Self Pay')
+        if disposition == 'Admitted':
+            row.update(triage_datetime=row['arrival_datetime'] + timedelta(minutes=10),
+                       provider_seen_datetime=row['arrival_datetime'] + timedelta(minutes=20),
+                       disposition_decision_datetime=row['arrival_datetime'] + timedelta(minutes=90),
+                       departure_datetime=row['arrival_datetime'] + timedelta(minutes=120))
+        visits.append([row.get(column) for column in VISIT_COLUMNS])
+    staffing = workbook.create_sheet('Hourly_Staffing')
+    staffing.append(STAFFING_COLUMNS)
+    for hour in (9, 10):
+        row = dict(date=start, hour=hour, date_hour_key=f'2025-07-01 {hour:02d}',
+                   day_of_week='Tuesday', providers_on_duty=2, rn_scheduled=3,
+                   rn_actual=3, inpatient_beds_available=4)
+        staffing.append([row[column] for column in STAFFING_COLUMNS])
+    output = BytesIO()
+    workbook.save(output)
+    return output.getvalue()
 
 
-def test_demo_upload_run_and_preview_transition():
+def test_upload_first_wvmc_analysis_and_all_sections():
     with app.server.test_client() as client:
         client.get('/')
-        token = source(client, DEMO.read_bytes(), DEMO.name, demo=True)
-        table = 'FICTIONAL DEMO VISITS'
-        preview = overview(client, token)
-        assert '36,011' not in str(preview['kpi-grid'])
-        assert 'Awaiting source' in str(preview['kpi-grid'])
-        confirm(client, token, table)
-        ready = invoke(client, '..run-analysis.disabled...', {
-            ('source-token', 'data'): token, ('mapping-revision', 'data'): 1,
-            ('semantic-revision', 'data'): 0, ('table-selector', 'value'): table,
-            ('quality-table', 'value'): table,
-        }, changed='mapping-revision.data')
-        assert ready['run-analysis']['disabled'] is False
-        revision = execute(client, token, table)
-        state = STORE.get(owner(client), token)
-        assert state.analysis is not None
-        assert all(isinstance(item, MetricResult) for item in state.analysis.results)
-        assert [(key, state.analysis.result(key).value) for key in (
-            'unique_visits', 'average_visits_per_day', 'median_door_to_triage',
-            'median_door_to_provider', 'median_total_los')] == [
-                ('unique_visits', 30), ('average_visits_per_day', 10),
-                ('median_door_to_triage', 6), ('median_door_to_provider', 25),
-                ('median_total_los', 135)]
-        view = overview(client, token, revision)
-        cards = str(view['kpi-grid'])
-        assert '10.00' in cards and '135.0' in cards
-        assert '36,011' not in cards and '2.646' not in cards
-        assert 'illustrative preview' not in str(view['charts-grid'])
-        arrivals = component(view['charts-grid']['children'], 'demand-chart')['props']['figure']['data'][0]
-        assert arrivals['x'] == ['2025-09-01', '2025-09-02', '2025-09-03']
-        assert arrivals['y'] == [10, 10, 10]
-        assert component(view['charts-grid']['children'], 'load-chart') is not None
-        # Rendering again after navigating does not mutate or lose the analysis.
-        assert overview(client, token, revision)['kpi-grid'] == view['kpi-grid']
-        STORE.clear(owner(client))
-
-
-def test_changed_demo_visit_changes_result_and_arrival_chart():
-    from ed_flow.ingestion import ingest
-
-    loaded = ingest(DEMO.read_bytes(), DEMO.name)
-    table = loaded.tables[0]
-    buffer = StringIO(newline='')
-    writer = csv.writer(buffer)
-    writer.writerow(table.columns)
-    writer.writerows(table.rows)
-    extra = list(table.rows[-1])
-    extra[0] = 'FICTIONAL-031'
-    writer.writerow(extra)
-    changed_bytes = buffer.getvalue().encode()
-    with app.server.test_client() as client:
-        client.get('/')
-        first = source(client, DEMO.read_bytes(), DEMO.name, demo=True)
-        confirm(client, first, table.name)
-        original = overview(client, first, execute(client, first, table.name))
-        second = source(client, changed_bytes, 'fictional_demo_plus_one.csv')
-        assert STORE.get(owner(client), first) is None
-        assert STORE.get(owner(client), second).analysis is None
-        cleared = invoke(client, '..analysis-message.children@', {
-            ('source-token', 'data'): second,
-            ('mapping-revision', 'data'): 0,
-            ('semantic-revision', 'data'): 0,
-        }, changed='source-token.data')
-        assert cleared['analysis-message']['children'] == ''
-        assert cleared['quality-analysis-message']['children'] == ''
-        confirm(client, second, 'CSV table')
-        changed = overview(client, second, execute(client, second, 'CSV table'))
-        assert card_value(changed, 0) == '31'
-        assert card_value(original, 0) == '30'
-        before = component(original['charts-grid']['children'], 'demand-chart')['props']['figure']['data'][0]
-        after = component(changed['charts-grid']['children'], 'demand-chart')['props']['figure']['data'][0]
-        assert before['y'] == [10, 10, 10]
-        assert after['y'] == [10, 10, 11]
-        STORE.clear(owner(client))
-
-
-def test_incomplete_source_keeps_supported_results_and_reset_clears_state():
-    raw = ('visit_id,arrival_datetime,demo_notice\n'
-           'A,2025-10-01 09:00:00,FICTIONAL DEMO DATA\n'
-           'B,2025-10-01 10:00:00,FICTIONAL DEMO DATA\n'
-           'C,2025-10-02 09:00:00,FICTIONAL DEMO DATA\n').encode()
-    with app.server.test_client() as client:
-        client.get('/')
-        token = source(client, raw, 'fictional_incomplete.csv')
-        confirm(client, token, 'CSV table')
-        revision = execute(client, token, 'CSV table')
-        view = overview(client, token, revision)
-        cards = str(view['kpi-grid'])
-        assert card_value(view, 0) == '3'
-        assert card_value(view, 1) == '1.50'
-        for missing in ('triage_datetime', 'provider_datetime', 'departure_datetime'):
-            assert missing in cards
-        assert cards.count('Not calculable') == 3
-        assert 'Arrival and provider timestamps are not both mapped.' in str(view['charts-grid'])
-        assert component(view['charts-grid']['children'], 'load-chart') is None
-        assert component(view['charts-grid']['children'], 'demand-chart') is not None
-        reset_revision = execute(client, token, 'CSV table', reset=True, revision=revision)
+        empty = overview(client, None, 0)
+        assert empty['kpi-grid']['children'] == []
+        assert empty['charts-grid']['children'] == []
+        token = upload(client, WORKBOOK_PATH.read_bytes(), 'WVMC_ED_Flow_Dataset.xlsx')
         assert STORE.get(owner(client), token).analysis is None
-        reset_view = overview(client, token, reset_revision)
-        assert '36,011' not in str(reset_view['kpi-grid'])
-        assert card_value(reset_view, 0) == '—'
-        assert 'fictional_incomplete.csv' in str(reset_view['overview-analysis-status'])
-        assert 'Not connected' not in str(reset_view['overview-analysis-status'])
-        STORE.clear(owner(client))
-
-
-def test_verified_wvmc_demo_uses_raw_source_for_overview_and_quality():
-    with app.server.test_client() as client:
-        client.get('/')
-        token = wvmc_source(client)
-        state = STORE.get(owner(client), token)
-        assert state.source.original_filename == 'WVMC_ED_Flow_Dataset.xlsx'
-        assert next(mapping for mapping in state.mappings if mapping.table_name == 'ED_Visits').confirmed
-        summaries = invoke(client, '..capability-summary.children...validation-summary.children..', {
-            ('source-token', 'data'): token, ('mapping-revision', 'data'): 0,
-            ('semantic-revision', 'data'): 0,
-        }, changed='source-token.data')
-        assert 'Run Analysis to calculate measures' in str(summaries['capability-summary'])
-        mapping_view = invoke(client, '..mapping-preview.children...', {
-            ('role-selector', 'value'): 'visits', ('table-selector', 'value'): 'ED_Visits',
-            ('source-token', 'data'): token,
-        }, changed='table-selector.value')
-        assert 'provider_datetime' in str(mapping_view['mapping-preview'])
-        assert 'esi' in str(mapping_view['mapping-preview'])
-        ready = invoke(client, '..run-analysis.disabled...', {
-            ('source-token', 'data'): token, ('mapping-revision', 'data'): 0,
-            ('semantic-revision', 'data'): 0, ('table-selector', 'value'): 'ED_Visits',
-            ('quality-table', 'value'): 'ED_Visits',
-        }, changed='source-token.data')
-        assert ready['run-analysis']['disabled'] is False
-        pending = overview(client, token)
-        assert '36,011' not in str(pending['kpi-grid'])
-        assert 'Illustrative fixture' not in str(pending['charts-grid'])
-        revision = execute(client, token, 'ED_Visits')
+        assert overview(client, token, 0)['kpi-grid']['children'] == []
+        assert ready(client, token)['run-analysis']['disabled'] is True
+        assert 'Validate the current source before analysis.' in str(run(client, token))
+        assert STORE.get(owner(client), token).analysis is None
+        validated = validate(client, token)
+        assert 'Validated 36,119 visit rows and 8,760 hourly staffing rows' in str(validated)
+        assert ready(client, token)['run-analysis']['disabled'] is False
+        revision = run(client, token)['analysis-revision']['data']
         view = overview(client, token, revision)
         assert [card_value(view, i) for i in range(5)] == ['36,011', '98.66', '8.9', '34.0', '208.4']
         assert '2.646' in str(view['kpi-grid']) and '21.330' in str(view['kpi-grid'])
-        assert 'WVMC Synthetic Demo' in str(view['heading-badges'])
-        assert 'Illustrative fixture' not in str(view['charts-grid'])
-        assert 'FICTIONAL DEMO DATA' not in str(view)
-        arrivals = component(view['charts-grid']['children'], 'demand-chart')['props']['figure']['data'][0]
-        assert sum(arrivals['y']) == 36011
-        waits = component(view['charts-grid']['children'], 'load-chart')['props']['figure']['data'][0]
-        assert len(waits['x']) == 34983
+        assert 'WVMC Synthetic Demo' not in str(view)
+        assert 'Illustrative fixture' not in str(view)
+        for page in ('nav-flow', 'nav-capacity', 'nav-lwbs', 'nav-methodology'):
+            nav = invoke(client, '..main-content.style...', {
+                (page,'n_clicks'): 1, ('source-token','data'): token,
+                ('analysis-revision','data'): revision,
+            }, changed=f'{page}.n_clicks')
+            assert nav['section-workspace']['style'] == {}
+            assert nav['section-content']['children']
         quality = invoke(client, '..quality-report.children...', {
-            ('source-token', 'data'): token, ('mapping-revision', 'data'): 0,
-            ('semantic-revision', 'data'): 0, ('quality-table', 'value'): 'ED_Visits',
-            ('analysis-revision', 'data'): revision,
-            ('quality-workspace', 'style'): {},
-        }, changed='analysis-revision.data')
-        assert '36,119' in str(quality['quality-report'])
-        assert '108' in str(quality['quality-report'])
-        assert 'WVMC hourly staffing reconciliation' in str(quality['quality-report'])
-        assert '8,760' in str(quality['quality-report'])
+            ('source-token','data'): token, ('quality-table','value'): 'ED_Visits',
+            ('analysis-revision','data'): revision, ('quality-workspace','style'): {},
+        }, changed='quality-workspace.style')
         assert '36,011 / 36,011' in str(quality['quality-report'])
         STORE.clear(owner(client))
+
+
+def test_new_same_schema_upload_replaces_prior_results():
+    with app.server.test_client() as client:
+        client.get('/')
+        first = upload(client, WORKBOOK_PATH.read_bytes(), 'WVMC_ED_Flow_Dataset.xlsx')
+        validate(client, first)
+        first_revision = run(client, first)['analysis-revision']['data']
+        assert card_value(overview(client, first, first_revision), 0) == '36,011'
+        second = upload(client, variant_workbook(), 'another_synthetic_ed.xlsx')
+        assert STORE.get(owner(client), first) is None
+        assert overview(client, second, 0)['kpi-grid']['children'] == []
+        assert ready(client, second)['run-analysis']['disabled'] is True
+        assert 'Validated 2 visit rows' in str(validate(client, second))
+        second_revision = run(client, second)['analysis-revision']['data']
+        view = overview(client, second, second_revision)
+        assert card_value(view, 0) == '2'
+        assert card_value(view, 1) == '2.00'
+        assert '50.000' in str(view['kpi-grid'])
+        assert '36,011' not in str(view)
+        assert 'WVMC Synthetic Demo' not in str(view)
+        reset = invoke(client, '..source-token.data...', {
+            ('source-upload','contents'): None, ('open-data','n_clicks'): 1,
+            ('clear-source','n_clicks'): 0,
+        }, changed='open-data.n_clicks')
+        assert reset['source-token']['data'] is None
+        assert STORE.get(owner(client), second) is None
+        assert overview(client, None, second_revision)['charts-grid']['children'] == []
+        STORE.clear(owner(client))
+
+
+def test_unsupported_and_malformed_uploads_fail_without_stale_analysis():
+    with app.server.test_client() as client:
+        client.get('/')
+        token = upload(client, b'visit_id,arrival_datetime\nA,2025-01-01\n', 'unrelated.csv')
+        assert 'Unsupported V1 structure' in str(validate(client, token))
+        assert ready(client, token)['run-analysis']['disabled'] is True
+        assert upload(client, b'not an XLSX file', 'broken.xlsx') is None
+        assert STORE.get(owner(client), token) is None

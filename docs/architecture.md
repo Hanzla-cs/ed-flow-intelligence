@@ -16,8 +16,8 @@ medians, denominators, exclusions, joins, or business definitions. Future result
 contracts must carry denominator context, metric-specific exclusions,
 capability status, and audit references alongside values.
 
-`preview_fixtures.py` contains only empty cards and clearly illustrative layout
-charts before a source is loaded. It is not an analytics fallback. Golden
+The public application starts on an empty upload page. It does not render
+preview fixtures or expose sample-load actions. Golden
 expectations are isolated in the reconciliation test and report. The raw source
 is bundled unchanged at `data/wvmc/WVMC_ED_Flow_Dataset.xlsx`.
 
@@ -49,7 +49,8 @@ semantic requirements and time-basis state. See `metric-engine.md`.
 5. Golden baseline reconciliation against the original raw workbook — see
    `wvmc-golden-reconciliation.md`.
 6. Upload, explicit mapping, Data Quality, and source-backed Overview — live.
-7. Flow, Capacity, LWBS, and Methodology pages — outside current scope.
+7. Upload-first V1 correction — analytical navigation is enabled only after
+   explicit validation and a successful run; all sections use that snapshot.
 
 The public Render service runs one Python process. Uploaded synthetic data is
 retained only in process memory for 30 minutes; the bundled WVMC workbook is a

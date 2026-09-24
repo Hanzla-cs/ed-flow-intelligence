@@ -13,6 +13,7 @@ class InspectionSession:
     source: RawSource
     mappings: tuple[CanonicalMapping, ...] = ()
     analysis: AnalysisSnapshot | None = None
+    validated_mappings: tuple[CanonicalMapping, ...] = ()
 
 
 class SessionStore:
@@ -62,7 +63,16 @@ class SessionStore:
             mappings = tuple(m for m in state.mappings if m.table_name != mapping.table_name) + (mapping,)
             deadline, _ = self._items[owner]
             self._items[owner] = (deadline, replace(state, mappings=mappings,
-                analysis=state.analysis if mappings == state.mappings else None))
+                analysis=state.analysis if mappings == state.mappings else None,
+                validated_mappings=state.validated_mappings if mappings == state.mappings else ()))
+
+    def save_validation(self, owner, token, expected_mappings):
+        with self._lock:
+            state = self.get(owner, token)
+            if state is None or state.mappings != expected_mappings:
+                raise ValueError('Source or mapping changed. Validate the current dataset again.')
+            deadline, _ = self._items[owner]
+            self._items[owner] = (deadline, replace(state, validated_mappings=expected_mappings))
 
     def save_analysis(self, owner, token, analysis, expected_mappings):
         with self._lock:

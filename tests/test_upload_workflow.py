@@ -24,9 +24,7 @@ def upload(client,path):
     return invoke(client,'..source-token.data',[
         {'id':'source-upload','property':'contents','value':contents},
         {'id':'clear-source','property':'n_clicks','value':0},
-        {'id':'load-demo','property':'n_clicks','value':0},
-        {'id':'load-wvmc-overview','property':'n_clicks','value':0},
-        {'id':'load-wvmc','property':'n_clicks','value':0}],
+        {'id':'open-data','property':'n_clicks','value':0}],
         [{'id':'source-upload','property':'filename','value':path.name}])
 
 
@@ -54,7 +52,7 @@ def test_real_upload_and_inspection_callbacks(filename):
         outsider = app.server.test_client()
         denied = invoke(outsider,'..source-summary.children',[
             {'id':'source-token','property':'data','value':token}])
-        assert 'No active source' in denied.get_data(as_text=True)
+        assert 'Upload an ED operational dataset to begin analysis.' in denied.get_data(as_text=True)
         assert filename not in denied.get_data(as_text=True)
         STORE.clear(owner)
 
@@ -66,9 +64,7 @@ def test_failed_upload_does_not_leave_stale_source_active():
         bad = invoke(client,'..source-token.data',[
             {'id':'source-upload','property':'contents','value':'data:text/csv;base64,@@@'},
             {'id':'clear-source','property':'n_clicks','value':0},
-            {'id':'load-demo','property':'n_clicks','value':0},
-            {'id':'load-wvmc-overview','property':'n_clicks','value':0},
-            {'id':'load-wvmc','property':'n_clicks','value':0}],
+            {'id':'open-data','property':'n_clicks','value':0}],
             [{'id':'source-upload','property':'filename','value':'bad.csv'}])
         assert bad.status_code == 200
         assert bad.get_json()['response']['source-token']['data'] is None

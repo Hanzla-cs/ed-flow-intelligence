@@ -162,11 +162,8 @@ def pending_source_notice(source):
 
 
 def analysis_notice(snapshot):
-    from ed_flow.wvmc_source import WORKBOOK_SHA256
-    label = ('WVMC Synthetic Demo' if snapshot.source_hash == WORKBOOK_SHA256 else
-             'FICTIONAL DEMO DATA' if snapshot.filename == 'fictional_ed_demo.xlsx' else 'Uploaded source data')
     return [html.Span('i', className='info-icon'),
-            html.Div([html.Strong(f'Analysis complete · {label}. '),
+            html.Div([html.Strong('Analysis complete · uploaded source. '),
                       f'{snapshot.filename} · {snapshot.table_name} · {snapshot.profile_version}. '
                       'Values and charts below come from this source and its confirmed mapping.'])]
 

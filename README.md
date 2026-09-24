@@ -51,14 +51,14 @@ dependencies were not upgraded. See [input-layer documentation](docs/input-layer
 - `app.py`: custom shell, navigation, Overview cards and panels.
 - `assets/dashboard.css`: responsive dark theme and keyboard focus styles.
 - `ed_flow/charts.py`: Plotly rendering only; no metric calculations.
-- `ed_flow/preview_fixtures.py`: layout-only placeholders and illustrative charts; no WVMC golden values.
+- `ed_flow/preview_fixtures.py`: historical layout fixtures; never rendered by the public V1 workflow.
 - `ed_flow/analysis.py`: validated source to immutable MetricResult snapshot and chart series.
-- `ed_flow/analysis_ui.py`, `ed_flow/overview_ui.py`, `assets/analysis.css`: run/reset controls and source-backed Overview rendering.
+- `ed_flow/analysis_ui.py`, `ed_flow/overview_ui.py`, `ed_flow/sections_ui.py`, `assets/analysis.css`: gated run/reset controls and source-backed analytical sections.
 - `data/demo/fictional_ed_demo.xlsx`: 30-row, clearly fictional user-testing workbook.
 - `data/wvmc/WVMC_ED_Flow_Dataset.xlsx`: unchanged original synthetic visit, hourly staffing, and data-dictionary workbook.
 - `ed_flow/wvmc_source.py`: exact source identity, documented visit mapping, and checked staffing hour projection.
 - `tests/test_analysis_integration.py`: Dash callback tests of run, replacement, reset, unavailable values, and changed source.
-- `tests/test_app.py`: HTTP smoke tests and preview boundary checks.
+- `tests/test_app.py`: HTTP smoke tests and empty-start boundary checks.
 - `pytest.ini`: restricts discovery to project tests.
 - `requirements.txt`: exact installed dependency versions.
 - `.python-version`, `render.yaml`: pinned Render runtime and production WSGI service.
@@ -95,40 +95,40 @@ dependencies were not upgraded. See [input-layer documentation](docs/input-layer
 - `docs/functional-integration-gate.md`: integration behavior and browser acceptance record.
 - `docs/public-deployment-smoke.md`: hosting configuration, safety audit, and live acceptance status.
 
-## Preview and analysis contract
+## Upload-first V1 contract
 
-Before a successful run, the four cards contain no numbers. With no source
-loaded, charts show illustrative layout fixtures. Once a source is loaded,
-charts wait for analysis. After a successful run, the Overview shows only
-source-backed results or an explicit Not calculable state.
+Every new browser view starts empty with an upload prompt. No KPI cards,
+analytical or illustrative charts, sample data, or findings are displayed
+before a successful analysis. Bundled workbooks are developer/test fixtures;
+there is no public sample-load action.
 
-Upload Dataset opens input inspection; Data Quality opens validation review.
-Export and future analytical sections remain disabled. The Dataset selector
-identifies the current preview or analyzed source; it has one option at a time.
+V1 analysis supports the documented WVMC-format XLSX structure: `ED_Visits`
+with its original 30 headers and `Hourly_Staffing` with its original eight
+headers, in the documented order. Values and row counts may differ. Other
+files can be inspected but cannot pass V1 validation or enable analysis.
+After analysis, Overview, Flow, Capacity, LWBS, Data Quality, and Methodology
+use the current uploaded snapshot. Export remains disabled. The Dataset selector
+identifies the current uploaded source; it has one option at a time.
 No clinical recommendations, staffing assignments, composite scores, or causal
 conclusions are produced.
 
 ## Inspect a source
 
-1. Click **Load WVMC Synthetic Demo** to use the verified bundled workbook and
-   its documented visit mapping. **Load Fictional Demo** remains in Data input
-   for a small test source. You can also upload a compatible synthetic `.xlsx`
-   or UTF-8 comma-delimited `.csv` with headers in row 1.
+1. Upload the original raw WVMC workbook or another synthetic `.xlsx` with
+   the same supported sheet structure and field meanings. The input page
+   lists all required headers.
 2. Review file hash, source dimensions, all sheets and suggested table roles.
 3. Select the appropriate sheet and inspect the source-to-canonical suggestions.
-4. The WVMC demo's visit mapping is confirmed from its data dictionary. For
-   another source, confirm the role and unambiguous field meanings only if
-   supported by that source. Leave the time basis unresolved unless documented.
-5. Review each capability's structural state and outstanding requirements.
-6. Open Review Data Quality. Inspect missing/malformed values, duplicate diagnostics,
-   independent timing eligibility and validation-aware capability states.
-7. If disposition is mapped, assign exact source codes to their meanings using the
-   source dictionary and explicitly confirm. Unselected / Unknown values stay unresolved.
-8. Click **Run Analysis** from Data input or Data Quality. The Overview shows
+4. The supported schema supplies the documented field and disposition mappings,
+   independently of the original file hash. Leave the time basis unresolved unless documented.
+5. Click **Validate Source** to confirm supported structure and inspect the validation summary.
+6. Click **Run Analysis**. The Overview shows
    source-derived metric cards, daily arrivals, and provider-wait points when
    inputs exist. Missing metrics display Not calculable and the reason.
-9. Use **Reset analysis** to return to an uncalculated view while keeping the source and
-    mapping, or **Load another dataset** to replace the source. Navigation
+7. Review Flow, Capacity, LWBS, Data Quality, and Methodology. Each section uses
+   the current uploaded analysis.
+8. Use **Reset analysis** to return to an uncalculated view while keeping the source and
+    mapping, or **Analyze Another Dataset** to clear the source and results. Navigation
     between pages keeps the current analysis during the browser session.
 
 The generic validation layer never removes rows or applies WVMC rules. A bad
@@ -152,17 +152,18 @@ no authentication, durable storage, multi-instance scaling, or clinical use.
 ## Professor testing workflow
 
 Open the [public prototype](https://ed-flow-intelligence-demo.onrender.com/)
-in a fresh browser session. Click **Load WVMC Synthetic Demo**, review the
-source and Data Quality, then click **Run Analysis**. Compare the cards, source
+in a fresh browser session. Confirm the empty upload state, upload the raw
+WVMC workbook, click **Validate Source**, then **Run Analysis**. Compare the cards, source
 charts, denominators, and staffing audit with the
 [reconciliation report](docs/wvmc-golden-reconciliation.md). Navigate to Data
-Quality and back, then Reset analysis. You can also load the small fictional
-demo or manually upload a compatible synthetic workbook. Do not upload
+Quality and the other analytical sections, then choose **Analyze Another Dataset**.
+Upload a different same-format synthetic workbook and confirm that its own
+results replace the first run. Do not upload
 identifiable patient data.
 
 Render's free service may sleep after inactivity; waking it takes time and
 clears in-memory sessions. Files uploaded to the service are not persisted.
-Export and the Flow, Capacity, LWBS, and Methodology sections remain disabled.
+Export remains disabled. Analytical sections are gated until a successful run.
 The Dataset selector only identifies the current source. No staffing
 recommendations are generated.
 

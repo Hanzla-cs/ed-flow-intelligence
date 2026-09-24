@@ -1,8 +1,9 @@
 # Public deployment smoke test
 
-This deployment gate follows the approved functional integration gate. It
-does not change WVMC analytics or start golden reconciliation. The original
-WVMC workbook remains unavailable.
+This is the historical pre-Milestone-5 deployment record. Its sample/preview
+workflow is superseded by the upload-first V1 contract in `README.md`.
+The original raw synthetic workbook was subsequently found and reconciled;
+see `wvmc-golden-reconciliation.md`.
 
 ## Hosting choice
 

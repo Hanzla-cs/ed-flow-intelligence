@@ -105,7 +105,7 @@ there is no public sample-load action.
 V1 analysis supports the documented WVMC-format XLSX structure: `ED_Visits`
 with its original 30 headers and `Hourly_Staffing` with its original eight
 headers, in the documented order. Values and row counts may differ. Other
-files can be inspected but cannot pass V1 validation or enable analysis.
+files are rejected with a clear structure or format error.
 After analysis, Overview, Flow, Capacity, LWBS, Data Quality, and Methodology
 use the current uploaded snapshot. Export remains disabled. The Dataset selector
 identifies the current uploaded source; it has one option at a time.
@@ -114,9 +114,10 @@ conclusions are produced.
 
 ## Inspect a source
 
-1. Upload the original raw WVMC workbook or another synthetic `.xlsx` with
-   the same supported sheet structure and field meanings. The input page
-   lists all required headers.
+1. Click **Upload Dataset** and select the original raw WVMC workbook or another
+   synthetic `.xlsx` with the same supported sheet structure and field meanings.
+   Upload progress and server inspection status appear immediately. The input
+   page lists all required headers.
 2. Review file hash, source dimensions, all sheets and suggested table roles.
 3. Select the appropriate sheet and inspect the source-to-canonical suggestions.
 4. The supported schema supplies the documented field and disposition mappings,
@@ -142,6 +143,10 @@ No uploaded source content is saved to disk. One file per browser session is
 retained in process memory for at most 30 minutes. Replacement, Clear session
 data, expiry, or a server restart discards it. A page refresh starts with an
 empty client view; any former server copy expires on its original deadline.
+The browser sends the workbook as bounded multipart data to `/api/upload`;
+it does not base64-encode workbook bytes into Dash callbacks or browser state.
+The server logs transfer size, elapsed inspection time, and process memory,
+without logging workbook contents.
 The bundled fictional workbook and original synthetic WVMC workbook are the
 only intentionally tracked datasets. The WVMC source dictionary does not name
 a timezone; the analysis makes no timezone conversion. Its locked 69-to-23
@@ -163,6 +168,10 @@ identifiable patient data.
 
 Render's free service may sleep after inactivity; waking it takes time and
 clears in-memory sessions. Files uploaded to the service are not persisted.
+For an interactive full-workbook browser regression against a running local
+server, run `node tests/browser_upload.cjs` with Node Playwright and Chrome.
+Set `ED_FLOW_BASE_URL` to the public URL to run the same two isolated browser
+sessions against Render.
 Export remains disabled. Analytical sections are gated until a successful run.
 The Dataset selector only identifies the current source. No staffing
 recommendations are generated.

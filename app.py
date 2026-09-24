@@ -5,6 +5,8 @@ from dash import Dash, html
 from ed_flow.input_ui import input_layout, owner_id, register_callbacks
 from ed_flow.quality_ui import quality_layout, register_quality_callbacks
 from ed_flow.analysis_ui import register_analysis_callbacks
+from ed_flow.input_ui import STORE
+from ed_flow.upload_http import register_upload_route
 
 app = Dash(__name__, title='ED Flow Intelligence | Overview', update_title=None)
 server = app.server
@@ -58,6 +60,7 @@ app.layout = html.Div([
 register_callbacks(app)
 register_quality_callbacks(app)
 register_analysis_callbacks(app)
+register_upload_route(server, STORE, owner_id)
 
 if __name__ == '__main__':
     from waitress import serve

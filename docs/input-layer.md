@@ -133,7 +133,8 @@ no subgroup findings or fairness analysis are computed.
 Process-local storage is keyed by a signed, HTTP-only, SameSite=Strict browser
 session plus an unguessable run token. The token alone cannot access another
 browser's source. Browser memory holds the token and rendered inspection only;
-the upload's base64 payload is cleared after ingestion. Four sessions maximum,
+the workbook is transferred through a bounded multipart request, without a
+base64 Dash callback payload. Four sessions maximum,
 one file per session. A daemon timer removes expired sources even without requests;
 the UI checks expiry every minute. Expiry does not extend on use. Replacement,
 clear, invalid replacement upload or server shutdown drops the former source.

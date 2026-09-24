@@ -1,5 +1,4 @@
 """Public V1 path: upload, validate, run, navigate, replace source."""
-import base64
 from datetime import datetime, timedelta
 from io import BytesIO
 
@@ -13,10 +12,13 @@ from ed_flow.wvmc_source import WORKBOOK_PATH, VISIT_COLUMNS, STAFFING_COLUMNS
 def invoke(client, prefix, values, *, changed):
     key = next(key for key in app.callback_map if key.startswith(prefix))
     spec = app.callback_map[key]
-    outputs = spec['output'] if isinstance(spec['output'], list) else [spec['output']]
+    is_multi = isinstance(spec['output'], list)
+    outputs = spec['output'] if is_multi else [spec['output']]
     payload = {
         'output': key,
-        'outputs': [{'id': item.component_id, 'property': item.component_property} for item in outputs],
+        'outputs': ([{'id': item.component_id, 'property': item.component_property} for item in outputs]
+                    if is_multi else {'id': outputs[0].component_id,
+                                      'property': outputs[0].component_property}),
         'inputs': [dict(id=item['id'], property=item['property'],
                         value=values.get((item['id'], item['property']))) for item in spec['inputs']],
         'state': [dict(id=item['id'], property=item['property'],
@@ -34,12 +36,9 @@ def owner(client):
 
 
 def upload(client, content, name):
-    encoded = 'data:application/octet-stream;base64,' + base64.b64encode(content).decode()
-    result = invoke(client, '..source-token.data...', {
-        ('source-upload','contents'): encoded, ('clear-source','n_clicks'): 0,
-        ('open-data','n_clicks'): 0, ('source-upload','filename'): name,
-    }, changed='source-upload.contents')
-    return result['source-token']['data']
+    response = client.post('/api/upload', data={'file': (BytesIO(content), name)})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    return response.get_json()['token']
 
 
 def validate(client, token):
@@ -112,12 +111,20 @@ def test_upload_first_wvmc_analysis_and_all_sections():
         assert empty['charts-grid']['children'] == []
         token = upload(client, WORKBOOK_PATH.read_bytes(), 'WVMC_ED_Flow_Dataset.xlsx')
         assert STORE.get(owner(client), token).analysis is None
+        pending_status = invoke(client, 'upload-validation-status.children', {
+            ('source-token','data'): token, ('validation-revision','data'): 0,
+        }, changed='source-token.data')
+        assert 'Validation status: pending' in str(pending_status)
         assert overview(client, token, 0)['kpi-grid']['children'] == []
         assert ready(client, token)['run-analysis']['disabled'] is True
         assert 'Validate the current source before analysis.' in str(run(client, token))
         assert STORE.get(owner(client), token).analysis is None
         validated = validate(client, token)
         assert 'Validated 36,119 visit rows and 8,760 hourly staffing rows' in str(validated)
+        validated_status = invoke(client, 'upload-validation-status.children', {
+            ('source-token','data'): token, ('validation-revision','data'): 1,
+        }, changed='validation-revision.data')
+        assert 'Validation status: validated' in str(validated_status)
         assert ready(client, token)['run-analysis']['disabled'] is False
         revision = run(client, token)['analysis-revision']['data']
         view = overview(client, token, revision)
@@ -160,7 +167,7 @@ def test_new_same_schema_upload_replaces_prior_results():
         assert '36,011' not in str(view)
         assert 'WVMC Synthetic Demo' not in str(view)
         reset = invoke(client, '..source-token.data...', {
-            ('source-upload','contents'): None, ('open-data','n_clicks'): 1,
+            ('open-data','n_clicks'): 1,
             ('clear-source','n_clicks'): 0,
         }, changed='open-data.n_clicks')
         assert reset['source-token']['data'] is None
@@ -172,8 +179,11 @@ def test_new_same_schema_upload_replaces_prior_results():
 def test_unsupported_and_malformed_uploads_fail_without_stale_analysis():
     with app.server.test_client() as client:
         client.get('/')
-        token = upload(client, b'visit_id,arrival_datetime\nA,2025-01-01\n', 'unrelated.csv')
-        assert 'Unsupported V1 structure' in str(validate(client, token))
-        assert ready(client, token)['run-analysis']['disabled'] is True
-        assert upload(client, b'not an XLSX file', 'broken.xlsx') is None
-        assert STORE.get(owner(client), token) is None
+        unsupported = client.post('/api/upload', data={'file': (
+            BytesIO(b'visit_id,arrival_datetime\nA,2025-01-01\n'), 'unrelated.csv')})
+        assert unsupported.status_code == 400
+        assert 'Unsupported V1 structure' in unsupported.get_json()['error']
+        malformed = client.post('/api/upload', data={'file': (BytesIO(b'not an XLSX file'), 'broken.xlsx')})
+        assert malformed.status_code == 400
+        assert 'Could not read this XLSX' in malformed.get_json()['error']
+        assert ready(client, None)['run-analysis']['disabled'] is True

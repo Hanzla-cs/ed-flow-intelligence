@@ -1,6 +1,4 @@
 """Input inspection and confirmed mapping for the browser analysis workflow."""
-import base64
-import binascii
 import secrets
 from dataclasses import replace
 
@@ -8,7 +6,6 @@ from dash import Input, Output, State, ctx, dcc, html, no_update
 from dash.exceptions import PreventUpdate
 from flask import session
 
-from ed_flow.ingestion import MAX_BYTES, IngestionError, ingest
 from ed_flow.mapping import TimeBasis, derive, suggest_fields, suggest_role, suggested_mapping
 from ed_flow.schema import REGISTRIES
 from ed_flow.session_store import SessionStore
@@ -59,11 +56,16 @@ def input_layout():
         html.Div([html.Strong('Inspect, confirm, then run. '),
             'Field and outcome meanings stay explicit. Run Analysis uses the WVMC v1 rule profile and keeps the raw source unchanged.'],
             className='preview-notice input-notice'),
-        dcc.Upload(id='source-upload', children=html.Div([
-            html.Strong('Choose a source file'), html.Span(' or drop it here'),
-            html.Small('Supported V1: XLSX with ED_Visits and Hourly_Staffing sheets matching the WVMC raw schema · 20 MiB maximum'),
-        ]), accept='.xlsx,.csv', multiple=False, className='input-dropzone',
-            style_active={'borderColor':'#57d5c3'}),
+        html.Div([
+            html.Label('Upload Dataset', htmlFor='source-file', className='upload-trigger'),
+            html.Div(id='native-upload-slot'),
+            html.Div([
+                html.Strong('Select a WVMC-format workbook'),
+                html.Small('Supported V1: XLSX with ED_Visits and Hourly_Staffing sheets matching the WVMC raw schema · 20 MiB maximum'),
+            ]),
+        ], className='input-dropzone'),
+        html.Div(id='upload-progress', role='status', **{'aria-live':'polite'}),
+        html.Div('Validation status: upload a workbook to begin.', id='upload-validation-status', role='status'),
         html.Details([html.Summary('Supported V1 workbook schema'),
             html.P('Use the supplied WVMC raw workbook format with the same headers and field meanings. Row counts and values may differ. The first row contains headers; date/time cells must be valid source timestamps.'),
             html.P('ED_Visits headers, in order: ' + ', '.join(VISIT_COLUMNS)),
@@ -202,38 +204,12 @@ def register_callbacks(app):
         disabled = not bool(state and state.analysis)
         return (disabled,) * 7
 
-    @app.callback(Output('source-token','data'), Output('upload-message','children'), Output('source-upload','contents'),
-                  Input('source-upload','contents'), Input('clear-source','n_clicks'),
-                  Input('open-data','n_clicks'),
-                  State('source-upload','filename'), prevent_initial_call=True)
-    def upload(contents, _, __, filename):
-        owner = owner_id()
-        if ctx.triggered_id in ('clear-source','open-data'):
-            STORE.clear(owner)
-            return None, 'Session input cleared.', None
-        if not contents:
-            raise PreventUpdate
-        # Replacing input invalidates the previous run before parsing starts.
-        STORE.clear(owner)
-        try:
-            if len(contents) > (MAX_BYTES * 4 // 3) + 1024:
-                raise IngestionError('The file exceeds the 20 MiB upload limit.')
-            header, encoded = contents.split(',', 1)
-            if not header.endswith(';base64'):
-                raise IngestionError('Unsupported upload encoding.')
-            raw = base64.b64decode(encoded, validate=True)
-            source = ingest(raw, filename or '')
-            token = STORE.put(owner, source)
-            if is_supported_wvmc_schema(source):
-                _, mapping = visit_mapping(source)
-                STORE.save_mapping(owner, token, mapping)
-            return token, ('Supported ED workbook loaded unchanged. Inspect its sheets, then Validate Source.'
-                           if is_supported_wvmc_schema(source) else
-                           'Source loaded for inspection. This file does not match the supported V1 workbook schema.'), None
-        except (ValueError, binascii.Error, OSError) as exc:
-            STORE.clear(owner)
-            message = str(exc) if isinstance(exc, IngestionError) else 'Upload could not be accepted. Check the file format and session limit.'
-            return None, html.Div(message + ' Previous session input has been cleared.', className='input-error'), None
+    @app.callback(Output('source-token','data'), Output('upload-message','children'),
+                  Input('clear-source','n_clicks'), Input('open-data','n_clicks'),
+                  prevent_initial_call=True)
+    def clear_uploaded(_, __):
+        STORE.clear(owner_id())
+        return None, 'Session input cleared.'
 
     @app.callback(Output('source-summary','children'), Output('table-selector','options'),
                   Output('table-selector','value'), Output('inspection-workspace','style'),
@@ -247,6 +223,16 @@ def register_callbacks(app):
         confirmed_visits = next((m.table_name for m in state.mappings
                                  if m.confirmed and m.role == 'visits'), None)
         return source_summary(state.source), options, confirmed_visits or (options[0]['value'] if options else None), {}, {}
+
+    @app.callback(Output('upload-validation-status','children'),
+                  Input('source-token','data'), Input('validation-revision','data'))
+    def upload_validation_status(token, _):
+        state = STORE.get(owner_id(), token)
+        if not state:
+            return 'Validation status: no workbook uploaded.'
+        if state.validated_mappings and state.validated_mappings == state.mappings:
+            return 'Validation status: validated. Run Analysis is available.'
+        return 'Validation status: pending. Click Validate Source after inspecting the sheets.'
 
     @app.callback(Output('validation-revision','data'), Output('validation-message','children'),
                   Input('validate-source','n_clicks'), State('source-token','data'),

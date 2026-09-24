@@ -1,9 +1,16 @@
 /* Milestone 2 additions only. Approved dashboard.css remains unchanged. */
 #data-workspace { padding-bottom: 32px; }
 .input-notice { display: block; margin-top: 24px; }
-.input-dropzone { padding: 30px 24px; border: 1px dashed #496777; background: #132631; border-radius: 9px; cursor: pointer; color: #cbe6e6; text-align: center; }
+.input-dropzone { position: relative; padding: 30px 24px; border: 1px dashed #496777; background: #132631; border-radius: 9px; color: #cbe6e6; text-align: center; }
 .input-dropzone small { display: block; color: var(--muted); font-size: 11px; margin-top: 10px; }
 .input-dropzone:hover { border-color: var(--teal); }
+.upload-trigger { display: inline-block; padding: 11px 20px; margin-bottom: 14px; border-radius: 6px; background: #19504e; border: 1px solid #3f9286; color: #d1eee5; font-size: 13px; font-weight: 700; cursor: pointer; }
+.upload-trigger:hover, .upload-trigger:focus-visible { background: #246662; outline: 2px solid #57d5c3; }
+.source-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+#upload-progress { min-height: 24px; margin: 12px 0; color: #9bdbc9; font-size: 13px; font-weight: 600; }
+#upload-progress[data-state="uploading"], #upload-progress[data-state="inspecting"] { color: #d6dc9e; }
+#upload-progress[data-state="error"] { color: #edbc95; }
+#upload-validation-status { margin: -5px 0 14px; color: #a9bac8; font-size: 12px; }
 .retention-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 12px 0 20px; }
 .retention-row p { color: var(--muted); font-size: 11px; line-height: 1.7; }
 .retention-row button { flex-shrink: 0; }

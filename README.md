@@ -185,14 +185,18 @@ Render prototype. Milestone branches remain available locally.
 ## Historical replay
 
 Arrivals cover the selected hour; reconstructed census, confirmed waiting and admitted boarding
-are evaluated at its start using valid half-open timestamp intervals. Staffing and bed values
-require a unique exact-hour match and are never carried forward. Missing interval endpoints
+are evaluated at its end using valid intervals with arrival or decision strictly before the
+snapshot and departure or provider time strictly after it. Staffing and bed values refer to the
+source snapshot keyed to the selected hour's start; its within-hour measurement time is unknown.
+They require a unique exact-hour match and are never carried forward. Missing interval endpoints
 are excluded, so reconstructed counts are lower bounds. Blank provider timestamps do not confirm
 waiting. Source timezone remains unresolved. Final LWBS outcomes are retrospective arrival-cohort evidence.
 
 The three rules are arrivals/provider >2.0, actual RNs below scheduled, and admitted boarders >0
 coinciding with zero available inpatient beds. Signals expose evidence, operational relevance,
 conservative considerations and interpretation boundaries. No rule implies causation.
+The optional Notable periods selector groups hours meeting these same rules from the uploaded
+workbook. It is unselected by default; manual date and hour controls remain available.
 
 Browser acceptance: generate the six-row synthetic test workbook with
 `tests.test_replay.replay_workbook`, save it as `artifacts/synthetic-replay.xlsx`, then run

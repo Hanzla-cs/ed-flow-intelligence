@@ -75,11 +75,17 @@ def _flow(snapshot):
         day = datetime.fromisoformat(point.date).date()
         weekly[(day - timedelta(days=day.weekday())).isoformat()] += point.count
     weeks = sorted(weekly)
-    f = _line(weeks, [weekly[w] for w in weeks], hover='Week of %{x}<br>%{y:,} eligible arrivals<extra></extra>')
-    f.update_xaxes(title_text='Week beginning Monday · source calendar', type='date')
-    f.update_yaxes(title_text='Eligible arrivals per observed week')
-    output.append(_chart('How does demand change over the year?', f'{len(weeks)} observed calendar weeks; first and last weeks may be partial.', f,
-        'Weekly aggregation makes changes across the observed period readable without daily bars.'))
+    first_day = datetime.fromisoformat(snapshot.arrivals[0].date).date()
+    last_day = datetime.fromisoformat(snapshot.arrivals[-1].date).date()
+    full_weeks = [w for w in weeks if datetime.fromisoformat(w).date() >= first_day
+                  and datetime.fromisoformat(w).date() + timedelta(days=6) <= last_day]
+    if full_weeks:
+        f = _line(full_weeks, [weekly[w] for w in full_weeks], hover='Week of %{x}<br>%{y:,} eligible arrivals<extra></extra>')
+        f.update_xaxes(title_text='Week beginning Monday · source calendar', type='date')
+        f.update_yaxes(title_text='Eligible arrivals per full calendar week')
+        output.append(_chart('How does demand change over the year?',
+            f'{len(full_weeks)} full Monday–Sunday calendar weeks; {len(weeks) - len(full_weeks)} partial boundary week(s) excluded.', f,
+            'Boundary weeks with fewer than seven calendar days in the source period are excluded from this comparison.'))
     waits = defaultdict(list)
     for point in snapshot.provider_waits:
         t = by_row.get(point.source_row)

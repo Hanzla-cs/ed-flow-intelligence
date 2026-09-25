@@ -23,8 +23,8 @@ def quality_layout():
         html.Div([html.Div([html.P('ED FLOW INTELLIGENCE', className='eyebrow'),
             html.H1('Data Quality'), html.P('Review evidence, resolve meaning, preserve the source.', className='subtitle')]),
             html.Button('← Data input', id='quality-input')], className='page-heading'),
-        html.Div([html.Strong('Validation, not analysis. '),
-            'A blocking issue affects the named field or capability. No whole-visit validity flag is used.'],
+        html.Div([html.Strong('Validation and capability limits. '),
+            'A scoped limit can exclude a field or row from a dependent measure without stopping the supported WVMC analysis. The completed analysis reports its own eligible populations and results.'],
             className='preview-notice quality-notice'),
         html.Label('Source table', htmlFor='quality-table'),
         dcc.Dropdown(id='quality-table', options=[], value=None, clearable=False,
@@ -66,7 +66,7 @@ def render_report(report, capabilities, source, analysis=None):
                 str(sum(s == Severity.NOT_APPLICABLE for s in mask.states))))
     details = [issue for issue in report.issues if issue.severity != Severity.PASS]
     flags = data_table(['Rule','Severity','Scope','Affected rows','Source row sample'], [
-        (html.Span([html.Strong(issue.code), html.Br(), issue.detail]), status_badge(issue.severity.value),
+        (html.Span([html.Strong(issue.code), html.Br(), issue.detail]), status_badge('Scoped limit' if issue.severity == Severity.BLOCK else issue.severity.value),
          issue.metric or issue.field or 'Table', str(len(issue.source_rows)) if issue.source_rows else 'Table-level',
          ', '.join(map(str, issue.source_rows[:12])) + (' …' if len(issue.source_rows)>12 else '')) for issue in details])
     duplicates = report.exact_duplicates
@@ -75,7 +75,7 @@ def render_report(report, capabilities, source, analysis=None):
         html.Div([
             _summary_card('Passed checks',len(report.issues_of(Severity.PASS)),'Grouped rule outcomes'),
             _summary_card('Warnings',len(report.issues_of(Severity.WARNING)),'Review source assumptions'),
-            _summary_card('Blocking issues',len(report.issues_of(Severity.BLOCK)),'Scoped to fields / capabilities'),
+            _summary_card('Scoped capability limits',len(report.issues_of(Severity.BLOCK)),'Field / measure specific; analysis can still complete'),
         ], className='quality-summary'),
         html.P('Summary counts are grouped rule outcomes, not unique patients or rows. One row may have several independent findings.', className='quality-footnote'),
         html.Section([

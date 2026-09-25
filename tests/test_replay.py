@@ -49,13 +49,13 @@ def snapshot(**kwargs):
 def test_reconstructed_intervals_and_all_three_rules():
     data = snapshot().replay
     c = conditions(data, datetime(2025, 7, 1, 10))
-    assert (c['arrivals'], c['active'], c['waiting'], c['boarding']) == (3, 2, 1, 1)
+    assert (c['arrivals'], c['active'], c['waiting'], c['boarding']) == (3, 1, 0, 1)
     assert (c['providers'], c['load'], c['shortfall'], c['beds']) == (1, 3, 2, 0)
     assert c['provider_signal'] and c['rn_signal'] and c['boarding_signal']
-    assert c['wait_median'] == 45 and c['boarding_max'] == 30
+    assert c['wait_median'] is None and c['boarding_max'] == 90
     assert len(c['lwbs_rows']) == 1  # missing provider does not count as waiting
     next_ = conditions(data, datetime(2025, 7, 1, 11))
-    assert (next_['arrivals'], next_['active'], next_['waiting'], next_['boarding']) == (0, 1, 0, 1)
+    assert (next_['arrivals'], next_['active'], next_['waiting'], next_['boarding']) == (0, 0, 0, 0)
     assert not any(next_[name] for name in ('provider_signal','rn_signal','boarding_signal'))
     assert conditions(data, datetime(2025, 7, 1, 12))['boarding'] == 0
 

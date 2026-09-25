@@ -22,6 +22,8 @@ def _reason(state, selected):
         return 'Upload an ED operational dataset to begin analysis.'
     if not state.validated_mappings or state.validated_mappings != state.mappings:
         return 'Upload and validate the supported workbook before running analysis.'
+    if state.analysis is not None:
+        return 'Analysis complete. Re-run Analysis recalculates the current validated workbook.'
     if _mapping_for(state, selected):
         return 'Workbook ready. Run Analysis to open the Command Center.'
     count = sum(mapping.confirmed and mapping.role == 'visits' and bool(mapping.fields)
@@ -40,16 +42,18 @@ def register_analysis_callbacks(app):
         return '', '', ''
 
     @app.callback(Output('run-analysis','disabled'), Output('quality-run-analysis','disabled'),
+                  Output('run-analysis','children'), Output('quality-run-analysis','children'),
                   Output('run-readiness','children'), Output('quality-run-readiness','children'),
                   Input('source-token','data'), Input('mapping-revision','data'),
-                  Input('semantic-revision','data'), Input('validation-revision','data'), Input('table-selector','value'),
+                  Input('semantic-revision','data'), Input('validation-revision','data'), Input('analysis-revision','data'), Input('table-selector','value'),
                   Input('quality-table','value'))
-    def readiness(token, _, __, ___, input_table, quality_table):
+    def readiness(token, _, __, ___, ____, input_table, quality_table):
         state = STORE.get(owner_id(), token)
         validated = bool(state and state.validated_mappings and state.validated_mappings == state.mappings)
         input_mapping = _mapping_for(state, input_table) if validated else None
         quality_mapping = _mapping_for(state, quality_table) if validated else None
-        return (input_mapping is None, quality_mapping is None,
+        action = 'Re-run Analysis' if state and state.analysis is not None else 'Run Analysis'
+        return (input_mapping is None, quality_mapping is None, action, action,
                 _reason(state, input_table), _reason(state, quality_table))
 
     @app.callback(Output('analysis-revision','data'), Output('analysis-message','children'),

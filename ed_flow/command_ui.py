@@ -8,6 +8,9 @@ from ed_flow.replay import conditions
 def command_layout():
     return html.Section([
         html.Div([
+            html.Div([html.Label('Notable periods · longest rule-met periods', htmlFor='replay-notable'),
+                      dcc.Dropdown(id='replay-notable', options=[], value=None, clearable=True,
+                                   placeholder='Select a period (up to 8 per rule)')]),
             html.Div([html.Label('Historical date', htmlFor='replay-date'),
                       dcc.DatePickerSingle(id='replay-date', display_format='YYYY-MM-DD')]),
             html.Div([html.Label('Hour (source time)', htmlFor='replay-hour'),
@@ -37,16 +40,16 @@ def render_conditions(snapshot, selected):
     c = conditions(data, selected)
     cards = [
         ('Arrivals this hour', c['arrivals'], 'Observed arrivals in the selected hour'),
-        ('Reconstructed active ED census', c['active'], 'At hour start; valid arrival / departure intervals only'),
-        ('Confirmed waiting for provider', c['waiting'], 'At hour start; known future provider time and valid ED interval'),
+        ('Reconstructed active ED census at hour end', c['active'], 'At selected hour end; valid arrival < snapshot < departure'),
+        ('Confirmed waiting for provider at hour end', c['waiting'], 'At selected hour end; known future provider time and valid ED interval'),
         ('Arrivals per on-duty provider', c['load'], f"Providers on duty: {fmt(c['providers'])}; zero providers makes ratio unavailable"),
         ('RN scheduled', c['scheduled'], 'Exact hourly staffing snapshot'),
         ('RN actual', c['actual'], 'Exact hourly staffing snapshot'),
         ('RN shortfall', c['shortfall'], 'max(0, scheduled − actual)'),
-        ('Reconstructed admitted boarding count', c['boarding'], 'At hour start; admission decision ≤ time < departure'),
-        ('Inpatient beds available', c['beds'], 'Exact hourly snapshot; no bed-type compatibility inferred'),
+        ('Reconstructed admitted boarding at hour end', c['boarding'], 'At selected hour end; admission decision < snapshot < departure'),
+        ('Inpatient beds available at hour start', c['beds'], 'Exact start-of-hour bed snapshot; no bed-type compatibility inferred'),
     ]
-    wait = f"Confirmed waiting: {c['waiting']}; median elapsed wait at hour start: {fmt(c['wait_median'])} minutes."
+    wait = f"Confirmed waiting at hour end: {c['waiting']}; median elapsed wait at hour end: {fmt(c['wait_median'])} minutes."
     staffing = (f"Hourly_Staffing source row {c['staffing_row']}." if c['staffing_row'] else
                 'No unique usable staffing snapshot for this hour. Missing values are not zero.')
     signals = []
@@ -77,7 +80,7 @@ def render_conditions(snapshot, selected):
                'Headcounts do not establish required staffing, acuity, skill mix, or whether an RN shortfall caused waiting or LWBS. Small hourly cohorts are descriptive only.')
     if c['boarding_signal']:
         signal('Boarding / Inpatient Capacity Bottleneck', f"{c['boarding']} reconstructed admitted boarders coincide with zero available inpatient beds.",
-               [html.P(f"Rule: boarding count >0 and beds available =0. Longest elapsed boarding at hour start: {fmt(c['boarding_max'])} minutes."),
+               [html.P(f"Rule: boarding count at hour end >0 and beds available at hour start =0. Longest elapsed boarding at hour end: {fmt(c['boarding_max'])} minutes."),
                 row_evidence('Admitted boarding intervals', c['boarding_rows'])],
                'Boarding occupies ED space while placement coordination may be constrained.',
                'Review bed-status accuracy and ED/inpatient placement coordination.',
@@ -86,7 +89,7 @@ def render_conditions(snapshot, selected):
               f"RN: {'rule met' if c['rn_signal'] else 'not calculable' if c['shortfall'] is None else 'rule not met'}",
               f"Boarding / beds: {'rule met' if c['boarding_signal'] else 'not calculable' if c['beds'] is None else 'rule not met'}"]
     return [html.P(f'{selected:%Y-%m-%d %H:00}–{selected + timedelta(hours=1):%H:00} · Historical replay, not live monitoring', className='replay-time'),
-        html.P('Arrivals use the full selected hour. Census, waiting and boarding use its start. Staffing and bed counts are hourly snapshots; their within-hour measurement time is unspecified.'),
+        html.P(f'Arrivals use the selected hour. Reconstructed census, waiting and boarding are measured at its end ({selected + timedelta(hours=1):%Y-%m-%d %H:00}); patients departing exactly then are excluded. Provider, RN and bed values are the source snapshots keyed to the start of the selected hour; their within-hour measurement time is unspecified.'),
         html.Div([html.Article([html.H3(label), html.Strong(fmt(value)), html.P(note)],
                               className='panel command-metric', **{'data-measure':key})
                   for key, (label, value, note) in zip(
@@ -105,23 +108,40 @@ def render_conditions(snapshot, selected):
             html.P(f'Source SHA-256: {snapshot.source_hash}')], className='panel replay-limits')]
 
 
+def notable_options(data):
+    names = {'provider_signal': 'Provider capacity pressure',
+             'rn_signal': 'RN staffing mismatch',
+             'boarding_signal': 'Boarding / low beds'}
+    chosen = []
+    for rule in names:
+        periods = sorted((p for p in data.notable if p[0] == rule), key=lambda p: (-p[3], p[1]))[:8]
+        chosen.extend(periods)
+    return [{'label': f'{names[rule]} · {start:%Y-%m-%d %H:00} · {count} hour' + ('s' if count != 1 else ''),
+             'value': f'{rule}|{start.isoformat()}'}
+            for rule, start, _, count in sorted(chosen, key=lambda p: (p[1], p[0]))]
+
+
 def register_command_callbacks(app):
     @app.callback(Output('replay-date','date'), Output('replay-date','min_date_allowed'),
                   Output('replay-date','max_date_allowed'), Output('replay-hour','value'),
                   Output('replay-previous','disabled'), Output('replay-next','disabled'),
-                  Output('replay-content','children'),
+                  Output('replay-content','children'), Output('replay-notable','options'),
+                  Output('replay-notable','value'),
                   Input('source-token','data'), Input('analysis-revision','data'),
                   Input('mapping-revision','data'), Input('semantic-revision','data'),
                   Input('replay-date','date'), Input('replay-hour','value'),
-                  Input('replay-previous','n_clicks'), Input('replay-next','n_clicks'))
-    def replay(token, revision, mapping, semantic, date, hour, previous, next_):
+                  Input('replay-previous','n_clicks'), Input('replay-next','n_clicks'),
+                  Input('replay-notable','value'))
+    def replay(token, revision, mapping, semantic, date, hour, previous, next_, notable):
         state = STORE.get(owner_id(), token)
         snapshot = state.analysis if state else None
         data = snapshot.replay if snapshot else None
         if data is None:
-            return None, None, None, 0, True, True, ('Historical replay is unavailable: no compatible source-local timeline.' if snapshot else [])
+            return None, None, None, 0, True, True, ('Historical replay is unavailable: no compatible source-local timeline.' if snapshot else []), [], None
         if ctx.triggered_id in ('source-token','analysis-revision','mapping-revision','semantic-revision') or not date:
             selected = data.first
+        elif ctx.triggered_id == 'replay-notable' and notable in {option['value'] for option in notable_options(data)}:
+            selected = datetime.fromisoformat(notable.split('|', 1)[1])
         else:
             try:
                 selected = datetime.fromisoformat(date[:10]).replace(hour=int(hour or 0))
@@ -132,5 +152,7 @@ def register_command_callbacks(app):
             elif ctx.triggered_id == 'replay-next':
                 selected += timedelta(hours=1)
         selected = min(data.last, max(data.first, selected))
+        options = notable_options(data)
+        choice = notable if ctx.triggered_id == 'replay-notable' and notable in {option['value'] for option in options} else None
         return (selected.date().isoformat(), data.first.date().isoformat(), data.last.date().isoformat(),
-                selected.hour, selected == data.first, selected == data.last, render_conditions(snapshot, selected))
+                selected.hour, selected == data.first, selected == data.last, render_conditions(snapshot, selected), options, choice)

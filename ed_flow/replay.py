@@ -1,5 +1,7 @@
 """Historical operating conditions from validated WVMC populations, never fixtures."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from collections import Counter
+from bisect import bisect_left, bisect_right
 from datetime import timedelta
 from decimal import Decimal
 from statistics import median
@@ -19,6 +21,7 @@ class ReplayData:
     last: object
     exclusions: tuple
     staffing_issue: str
+    notable: tuple = ()
 
 
 def build_replay(data, report, joined):
@@ -53,7 +56,7 @@ def build_replay(data, report, joined):
     if not hours or any(t.utcoffset() is not None for t in hours):
         return None
     base = data.population('all_unique_visits').valid_n
-    return ReplayData(arrivals, active, waiting, boarding, capacity, min(hours), max(hours),
+    replay = ReplayData(arrivals, active, waiting, boarding, capacity, min(hours), max(hours),
         (('Exact duplicate rows removed', data.report.row_count - base),
          ('Visits without a valid arrival', base - len(arrivals)),
          ('Visits excluded from active census reconstruction', base - len(active)),
@@ -61,33 +64,65 @@ def build_replay(data, report, joined):
          ('Admitted visits excluded from boarding reconstruction',
           data.population('admitted_visits').valid_n - len(boarding))),
         ' '.join(joined.issues) if joined else 'Hourly staffing is unavailable.')
+    return replace(replay, notable=notable_periods(replay))
 
 
 def conditions(data, selected):
-    """Half-open intervals: start <= selected < end; no carry-forward staffing."""
+    """Approved hour-end snapshot: start < H+1 < finish; staffing uses H."""
     end = selected + timedelta(hours=1)
     arrivals = tuple(r for r, t, _ in data.arrivals if selected <= t < end)
     lwbs = tuple(r for r, t, outcome in data.arrivals if selected <= t < end and outcome == 'LWBS')
     def present(intervals):
-        return tuple((r, (selected - start).total_seconds() / 60)
-                     for r, start, finish in intervals if start <= selected < finish)
+        return tuple((r, (end - start).total_seconds() / 60)
+                     for r, start, finish in intervals if start < end < finish)
     active, waiting, boarding = (present(items) for items in (data.active, data.waiting, data.boarding))
     capacity = data.capacity.get(hourly_key(selected), {})
+    return dict(arrivals=len(arrivals), active=len(active), waiting=len(waiting),
+        **operational_values(len(arrivals), capacity, len(boarding)),
+        boarding=len(boarding),
+        arrival_rows=arrivals, active_rows=active, waiting_rows=waiting, boarding_rows=boarding,
+        lwbs_rows=lwbs, staffing_row=capacity.get('source_row'),
+        wait_median=median([minutes for _, minutes in waiting]) if waiting else None,
+        boarding_max=max([minutes for _, minutes in boarding]) if boarding else None)
+
+
+def operational_values(arrivals, capacity, boarding):
+    """The same three rules serve both replay and navigation suggestions."""
     providers = capacity.get('providers_on_duty')
     scheduled, actual = capacity.get('rn_scheduled'), capacity.get('rn_actual')
-    load = Decimal(len(arrivals)) / providers if providers is not None and providers > 0 else None
+    load = Decimal(arrivals) / providers if providers is not None and providers > 0 else None
     shortfall = max(Decimal(0), scheduled - actual) if scheduled is not None and actual is not None else None
     beds = capacity.get('inpatient_beds_available')
     # Bed counts must be nonnegative whole numbers, as in the existing WVMC band rule.
     if beds is not None and (beds < 0 or beds != beds.to_integral_value()):
         beds = None
-    return dict(arrivals=len(arrivals), active=len(active), waiting=len(waiting),
-        providers=providers, load=load, scheduled=scheduled, actual=actual,
-        shortfall=shortfall, boarding=len(boarding), beds=beds,
-        arrival_rows=arrivals, active_rows=active, waiting_rows=waiting, boarding_rows=boarding,
-        lwbs_rows=lwbs, staffing_row=capacity.get('source_row'),
-        wait_median=median([minutes for _, minutes in waiting]) if waiting else None,
-        boarding_max=max([minutes for _, minutes in boarding]) if boarding else None,
+    return dict(providers=providers, load=load, scheduled=scheduled, actual=actual,
+        shortfall=shortfall, beds=beds,
         provider_signal=load is not None and load > Decimal('2.0'),
         rn_signal=shortfall is not None and shortfall > 0,
         boarding_signal=bool(boarding) and beds == 0)
+
+
+def notable_periods(data):
+    """Group consecutive rule-met hours from this upload."""
+    arrivals = Counter(hour_start(t) for _, t, _ in data.arrivals)
+    starts = sorted(start for _, start, end in data.boarding if start < end)
+    ends = sorted(end for _, start, end in data.boarding if start < end)
+    periods = []
+    current = {}
+    hour = data.first
+    while hour <= data.last:
+        boundary = hour + timedelta(hours=1)
+        boarding = bisect_left(starts, boundary) - bisect_right(ends, boundary)
+        values = operational_values(arrivals[hour], data.capacity.get(hourly_key(hour), {}), boarding)
+        for rule in ('provider_signal', 'rn_signal', 'boarding_signal'):
+            if values[rule]:
+                if rule not in current:
+                    current[rule] = [rule, hour, hour, 0]
+                current[rule][2] = hour
+                current[rule][3] += 1
+            elif rule in current:
+                periods.append(tuple(current.pop(rule)))
+        hour = boundary
+    periods.extend(tuple(period) for period in current.values())
+    return tuple(sorted(periods, key=lambda p: (p[1], p[0])))

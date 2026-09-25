@@ -55,7 +55,7 @@ def input_layout():
             html.P('Understand the source before running analysis.', className='subtitle')]),
             html.Button('← Enter Command Center', id='back-overview', disabled=True)], className='page-heading'),
         html.Div([html.Strong('Upload, validate, then run. '),
-            'Field and outcome meanings stay explicit. Run Analysis uses the WVMC v1 rule profile and keeps the raw source unchanged.'],
+            'The workbook is checked automatically. Run Analysis opens the Command Center.'],
             className='preview-notice input-notice'),
         html.Div([
             html.Label('Upload Dataset', htmlFor='source-file', className='upload-trigger'),
@@ -64,7 +64,7 @@ def input_layout():
                 html.Strong('Select a WVMC-format workbook'),
                 html.Small('Supported V1: XLSX with ED_Visits and Hourly_Staffing sheets matching the WVMC raw schema · 20 MiB maximum'),
             ]),
-        ], className='input-dropzone'),
+        ], id='upload-dropzone', className='input-dropzone'),
         html.Div(id='upload-progress', role='status', **{'aria-live':'polite'}),
         html.Div(id='upload-stages', role='status'),
         html.Div('Validation status: upload a workbook to begin.', id='upload-validation-status', role='status'),
@@ -79,6 +79,11 @@ def input_layout():
         html.Div(id='upload-message', role='alert'),
         html.Div(id='source-summary', children=empty_state()),
         html.Div([
+            html.Button('Run Analysis', id='run-analysis', className='input-primary', disabled=True),
+            html.Div(id='analysis-message', role='alert'),
+            html.Div(id='run-readiness', role='status'),
+            html.Details([
+                html.Summary('Advanced source inspection'),
             html.Section([html.H2('Inspect a source table'),
                 html.Label('Sheet / table', htmlFor='table-selector'),
                 dcc.Dropdown(id='table-selector', options=[], value=None, clearable=False,
@@ -100,16 +105,17 @@ def input_layout():
                 html.Div(id='confirmation-message', role='status'),
                 html.Button('Validate Source', id='validate-source', className='input-primary'),
                 html.Div(id='validation-message', role='status'),
-                html.Button('Run Analysis', id='run-analysis', className='input-primary', disabled=True),
-                html.Div(id='analysis-message', role='status'),
-                html.Div(id='run-readiness', role='status'),
                 html.P('Run Analysis applies the WVMC v1 profile. Unavailable measures remain explicitly Not calculable; disposition outcomes require exact value mappings.', className='input-run-hint'),
             ], className='panel input-section'),
             html.Section([html.H2('Analytical capabilities'),
                 html.P('Independent structural readiness. Available does not mean an analysis has run.'),
                 html.Div(id='capability-summary')], className='panel input-section'),
             html.Section([html.H2('Input validation summary'), html.Div(id='validation-summary')], className='panel input-section'),
+            ]),
         ], id='inspection-workspace', style={'display':'none'}),
+        html.Div([html.Div(className='analysis-spinner'), html.H2('Analyzing dataset…'),
+                  html.P('Preparing validated visits and calculating flow, staffing, and replay measures. This can take a minute.')],
+                 id='analysis-overlay', className='analysis-overlay', style={'display':'none'}, role='status', **{'aria-live':'polite'}),
     ], id='data-workspace')
 
 
@@ -126,9 +132,16 @@ def effective_mappings(state):
     return tuple(mappings)
 
 
-def source_summary(source):
+def source_summary(source, validated=False):
+    visits = next((t for t in source.tables if t.name == 'ED_Visits'), None)
+    staffing = next((t for t in source.tables if t.name == 'Hourly_Staffing'), None)
     return html.Section([
-        html.Div([html.H2(source.original_filename), status_badge('Source retained unchanged')], className='input-title-row'),
+        html.Div([html.H2('Workbook ready' if validated else 'Workbook loaded'), status_badge('Validation passed' if validated else 'Validation pending')], className='input-title-row'),
+        html.P(source.original_filename),
+        html.Div([html.Div([html.Strong(f'{visits.row_count:,}' if visits else '—'), html.Span('ED visits · raw rows')]),
+                  html.Div([html.Strong(f'{staffing.row_count:,}' if staffing else '—'), html.Span('Hourly staffing · raw rows')]),
+                  html.Div([html.Strong(f'{source.size_bytes / 1048576:.2f} MiB'), html.Span('Workbook size')])], className='source-ready-grid'),
+        html.Details([html.Summary('Workbook provenance and sheet details'),
         html.Dl([
             html.Div([html.Dt('File type'), html.Dd(source.file_type.upper())]),
             html.Div([html.Dt('File size'), html.Dd(f'{source.size_bytes:,} bytes')]),
@@ -144,6 +157,7 @@ def source_summary(source):
             for table in source.tables]),
         html.P('¹ Rows after the first/header row, including blank and duplicate records. These are source dimensions, not validated visit metrics.'),
         html.P('All sheets are inspected. A role suggestion is not a semantic confirmation.'),
+        ]),
     ], className='panel input-section')
 
 
@@ -199,14 +213,15 @@ def register_callbacks(app):
                 if not section else '#section-workspace')
 
     @app.callback(Output('overview-nav','disabled'), Output('data-nav','disabled'),
-                  Output('nav-flow','disabled'), Output('nav-capacity','disabled'),
-                  Output('nav-lwbs','disabled'), Output('nav-methodology','disabled'), Output('back-overview','disabled'),
+                    Output('nav-flow','disabled'), Output('nav-capacity','disabled'),
+                    Output('nav-lwbs','disabled'), Output('nav-methodology','disabled'), Output('back-overview','disabled'),
+                    Output('nav-help','children'),
                   Input('source-token','data'), Input('analysis-revision','data'),
                   Input('mapping-revision','data'), Input('semantic-revision','data'))
     def navigation_ready(token, _, __, ___):
         state = STORE.get(owner_id(), token)
         disabled = not bool(state and state.analysis)
-        return (disabled,) * 7
+        return (disabled,) * 7 + ('Run analysis first to open the investigation pages.' if disabled else '',)
 
     @app.callback(Output('source-token','data'), Output('upload-message','children'),
                   Input('clear-source','n_clicks'), Input('open-data','n_clicks'),
@@ -217,16 +232,16 @@ def register_callbacks(app):
 
     @app.callback(Output('source-summary','children'), Output('table-selector','options'),
                   Output('table-selector','value'), Output('inspection-workspace','style'),
-                  Output('clear-source','style'),
+                  Output('clear-source','style'), Output('upload-dropzone','style'),
                   Input('source-token','data'))
     def inspect_source(token):
         state = STORE.get(owner_id(), token)
         if not state:
-            return empty_state(), [], None, {'display':'none'}, {'display':'none'}
+            return empty_state(), [], None, {'display':'none'}, {'display':'none'}, {}
         options = [{'label':t.name,'value':t.name} for t in state.source.tables]
         confirmed_visits = next((m.table_name for m in state.mappings
                                  if m.confirmed and m.role == 'visits'), None)
-        return source_summary(state.source), options, confirmed_visits or (options[0]['value'] if options else None), {}, {}
+        return source_summary(state.source, bool(state.validated_mappings)), options, confirmed_visits or (options[0]['value'] if options else None), {}, {}, {'display':'none'}
 
     @app.callback(Output('upload-validation-status','children'),
                   Input('source-token','data'), Input('validation-revision','data'),

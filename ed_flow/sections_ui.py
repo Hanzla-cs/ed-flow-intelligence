@@ -1,14 +1,21 @@
-"""Source-backed analytical views shown only after a successful upload run."""
+"""Compact source-backed investigation views; Command Center remains primary."""
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+from statistics import median, mean
+
 from dash import dcc, html
+import plotly.graph_objects as go
 
-from ed_flow.charts import arrivals_figure, provider_wait_figure
+from ed_flow.charts import style
 from ed_flow.overview_ui import GRAPH_CONFIG, _result_card, _format_value
+from ed_flow.parsing import hourly_key
+from ed_flow.staffing import hour_start
 
 
-def _heading(title, snapshot):
+def _heading(title, snapshot, purpose):
     return html.Div([html.Div([html.P('ED FLOW INTELLIGENCE', className='eyebrow'),
-        html.H1(title), html.P(f'{snapshot.filename} · {snapshot.profile_version}', className='subtitle')])],
-        className='page-heading')
+        html.H1(title), html.P(purpose, className='subtitle'),
+        html.P(f'{snapshot.filename} · {snapshot.profile_version}', className='investigation-intro')])], className='page-heading')
 
 
 def _cards(snapshot, keys):
@@ -22,41 +29,200 @@ def _panel(title, *content):
         html.Div(list(content), className='section-body')], className='panel input-section')
 
 
+def _line(x, y, *, color='#54c8bd', name='', customdata=None, hover=None):
+    fig = go.Figure(go.Scatter(x=x, y=y, mode='lines+markers', name=name,
+        line=dict(color=color, width=3), marker=dict(size=6), customdata=customdata,
+        hovertemplate=hover or '%{x}<br>%{y:.1f}<extra></extra>'))
+    style(fig)
+    fig.update_layout(height=315, margin=dict(l=60,r=25,t=20,b=65))
+    fig.update_yaxes(rangemode='tozero')
+    return fig
+
+
+def _chart(title, question, figure, interpretation):
+    return html.Section([html.H2(title), html.P(question),
+        dcc.Graph(figure=figure, config=GRAPH_CONFIG, responsive=True,
+                  style={'height': '315px', 'minHeight': '315px'}),
+        html.P(interpretation)], className='panel investigation-chart')
+
+
+def _unavailable(reason):
+    return _panel('Not calculable', html.P(reason))
+
+
+def _arrival_hours(data):
+    counts = Counter(hour_start(t) for _, t, _ in data.arrivals)
+    by_row = {r: t for r, t, _ in data.arrivals}
+    return counts, by_row
+
+
+def _flow(snapshot):
+    data = snapshot.replay
+    if not data or not data.arrivals:
+        return [_unavailable('No eligible arrival timeline is available for these charts.')]
+    counts, by_row = _arrival_hours(data)
+    observed_days = len(snapshot.arrivals)
+    hourly = [sum(n for t,n in counts.items() if t.hour == h) for h in range(24)]
+    f = _line(list(range(24)), [n/observed_days for n in hourly],
+        customdata=hourly, hover='%{x:02d}:00<br>%{y:.2f} arrivals per observed date<br>%{customdata} total arrivals<extra></extra>')
+    f.update_xaxes(title_text='Hour of arrival · source clock', tickvals=list(range(0,24,3)),
+                   ticktext=[f'{h:02d}:00' for h in range(0,24,3)])
+    f.update_yaxes(title_text='Average arrivals per hour')
+    output = [_chart('When does ED demand peak?', f'{sum(hourly):,} eligible arrivals across {observed_days:,} observed dates.', f,
+        'This is the average hourly arrival pattern across observed dates, not a staffing requirement.')]
+    weekly = Counter()
+    for point in snapshot.arrivals:
+        day = datetime.fromisoformat(point.date).date()
+        weekly[(day - timedelta(days=day.weekday())).isoformat()] += point.count
+    weeks = sorted(weekly)
+    f = _line(weeks, [weekly[w] for w in weeks], hover='Week of %{x}<br>%{y:,} eligible arrivals<extra></extra>')
+    f.update_xaxes(title_text='Week beginning Monday · source calendar', type='date')
+    f.update_yaxes(title_text='Eligible arrivals per observed week')
+    output.append(_chart('How does demand change over the year?', f'{len(weeks)} observed calendar weeks; first and last weeks may be partial.', f,
+        'Weekly aggregation makes changes across the observed period readable without daily bars.'))
+    waits = defaultdict(list)
+    for point in snapshot.provider_waits:
+        t = by_row.get(point.source_row)
+        if t is not None: waits[t.hour].append(float(point.minutes))
+    if waits:
+        hours = sorted(waits)
+        f = _line(hours, [median(waits[h]) for h in hours], customdata=[len(waits[h]) for h in hours],
+            hover='%{x:02d}:00 arrival<br>%{y:.1f} min median provider wait<br>n=%{customdata}<extra></extra>')
+        f.update_xaxes(title_text='Hour of arrival · source clock', tickvals=list(range(0,24,3)),
+                       ticktext=[f'{h:02d}:00' for h in range(0,24,3)])
+        f.update_yaxes(title_text='Median door-to-provider minutes')
+        output.append(_chart('When are provider waits longest?', f'{sum(map(len,waits.values())):,} visits with valid arrival-to-provider timing.', f,
+            'Each point groups eligible visits by their arrival hour. The pattern does not establish why waits changed.'))
+    los = defaultdict(list)
+    for _, start, end in data.active:
+        los[start.hour].append((end-start).total_seconds()/60)
+    if los:
+        hours = sorted(los)
+        f = _line(hours, [median(los[h]) for h in hours], color='#b9a4ec',
+            customdata=[len(los[h]) for h in hours],
+            hover='%{x:02d}:00 arrival<br>%{y:.1f} min median ED LOS<br>n=%{customdata}<extra></extra>')
+        f.update_xaxes(title_text='Hour of arrival · source clock', tickvals=list(range(0,24,3)),
+                       ticktext=[f'{h:02d}:00' for h in range(0,24,3)])
+        f.update_yaxes(title_text='Median arrival-to-departure minutes')
+        output.append(_chart('When is the ED stay longest?', f'{sum(map(len,los.values())):,} visits with valid arrival-to-departure timing.', f,
+            'Length of stay is grouped by arrival hour; this is descriptive and does not identify a cause.'))
+    return output
+
+
+def _capacity(snapshot):
+    data = snapshot.replay
+    if not data:
+        return [_unavailable('A compatible hourly staffing timeline is not available.')]
+    counts, by_row = _arrival_hours(data)
+    bands = ('≤1.0','>1.0–1.33','>1.33–2.0','>2.0')
+    waits = defaultdict(list)
+    for point in snapshot.provider_waits:
+        t = by_row.get(point.source_row)
+        if t is None: continue
+        hour = hour_start(t)
+        cap = data.capacity.get(hourly_key(hour), {})
+        providers = cap.get('providers_on_duty')
+        if providers is None or providers <= 0: continue
+        load = counts[hour] / float(providers)
+        band = bands[0] if load <= 1 else bands[1] if load <= 1.33 else bands[2] if load <= 2 else bands[3]
+        waits[band].append(float(point.minutes))
+    output = []
+    if waits:
+        labels = [b for b in bands if waits[b]]
+        f = go.Figure(go.Bar(x=labels, y=[median(waits[b]) for b in labels],
+            marker_color='#55c7bb', customdata=[len(waits[b]) for b in labels],
+            hovertemplate='%{x} arrivals/provider<br>%{y:.1f} min median wait<br>n=%{customdata}<extra></extra>'))
+        style(f); f.update_layout(height=315, margin=dict(l=60,r=25,t=20,b=75))
+        f.update_xaxes(title_text='Arrivals per on-duty provider · WVMC bands')
+        f.update_yaxes(title_text='Median door-to-provider minutes', rangemode='tozero')
+        output.append(_chart('How does provider load align with waiting?',
+            f'{sum(map(len,waits.values())):,} visits with valid waits and matched positive provider counts.', f,
+            'This observed association does not establish causation or provider productivity.'))
+    scheduled, actual = defaultdict(list), defaultdict(list)
+    for key, cap in data.capacity.items():
+        s, a = cap.get('rn_scheduled'), cap.get('rn_actual')
+        if s is None or a is None: continue
+        hour = datetime.fromisoformat(key[0]).hour
+        scheduled[hour].append(float(s)); actual[hour].append(float(a))
+    if scheduled:
+        hours = sorted(scheduled)
+        f = go.Figure()
+        for values, name, color in ((scheduled,'Scheduled RNs','#8ba8ee'),(actual,'Actual RNs','#55c7bb')):
+            f.add_scatter(x=hours, y=[mean(values[h]) for h in hours], mode='lines+markers',
+                name=name, line=dict(color=color,width=3), customdata=[len(values[h]) for h in hours],
+                hovertemplate='%{x:02d}:00<br>%{y:.1f} '+name.lower()+' on average<br>n=%{customdata} staffing hours<extra></extra>')
+        style(f); f.update_layout(showlegend=True, height=315, legend=dict(orientation='h',y=1.15),
+                                   margin=dict(l=60,r=25,t=40,b=65))
+        f.update_xaxes(title_text='Hour of day · source clock',tickvals=list(range(0,24,3)),
+                       ticktext=[f'{h:02d}:00' for h in range(0,24,3)])
+        f.update_yaxes(title_text='Average RN headcount')
+        output.append(_chart('Does actual RN coverage match the schedule?',
+            f'{sum(map(len,scheduled.values())):,} valid exact-hour staffing snapshots with both counts.', f,
+            'A gap warrants coverage verification under local policy; these counts do not establish required staffing.'))
+    return output or [_unavailable('No usable provider-load or RN staffing pair is available.')]
+
+
+def _lwbs(snapshot):
+    data = snapshot.replay
+    result = snapshot.result('lwbs_rate')
+    if not data or result is None or result.value is None:
+        return [_unavailable('LWBS outcome meaning or a usable arrival cohort is unavailable.')]
+    arrivals, left = Counter(), Counter()
+    counts, _ = _arrival_hours(data)
+    bands = ('≤1.0','>1.0–1.33','>1.33–2.0','>2.0')
+    band_n, band_l = Counter(), Counter()
+    for _, t, outcome in data.arrivals:
+        arrivals[t.hour] += 1
+        if outcome == 'LWBS': left[t.hour] += 1
+        hour = hour_start(t)
+        cap = data.capacity.get(hourly_key(hour), {})
+        provider = cap.get('providers_on_duty')
+        if provider is None or provider <= 0: continue
+        load = counts[hour] / float(provider)
+        band = bands[0] if load <= 1 else bands[1] if load <= 1.33 else bands[2] if load <= 2 else bands[3]
+        band_n[band] += 1
+        if outcome == 'LWBS': band_l[band] += 1
+    hours = sorted(arrivals)
+    f = go.Figure(go.Bar(x=hours, y=[100*left[h]/arrivals[h] for h in hours],
+        marker_color='#55c7bb', customdata=[[left[h],arrivals[h]] for h in hours],
+        hovertemplate='%{x:02d}:00 arrival<br>%{y:.2f}% LWBS<br>%{customdata[0]}/%{customdata[1]} arrivals<extra></extra>'))
+    style(f); f.update_layout(height=315,margin=dict(l=60,r=25,t=20,b=65))
+    f.update_xaxes(title_text='Hour of arrival · source clock',tickvals=list(range(0,24,3)),
+                   ticktext=[f'{h:02d}:00' for h in range(0,24,3)])
+    f.update_yaxes(title_text='LWBS among arrival cohort (%)',rangemode='tozero')
+    output = [_chart('When do arrivals more often end in LWBS?',
+        f'{sum(arrivals.values()):,} eligible arrivals; {sum(left.values()):,} recorded LWBS outcomes.', f,
+        'Final LWBS outcomes are attributed to arrival hour, not to the hour the patient left.')]
+    labels = [b for b in bands if band_n[b]]
+    if labels:
+        f = go.Figure(go.Bar(x=labels,y=[100*band_l[b]/band_n[b] for b in labels],
+            marker_color='#b9a4ec',customdata=[[band_l[b],band_n[b]] for b in labels],
+            hovertemplate='%{x} arrivals/provider<br>%{y:.2f}% LWBS<br>%{customdata[0]}/%{customdata[1]} matched arrivals<extra></extra>'))
+        style(f); f.update_layout(height=315,margin=dict(l=60,r=25,t=20,b=75))
+        f.update_xaxes(title_text='Arrivals per on-duty provider · WVMC bands')
+        f.update_yaxes(title_text='LWBS among matched arrivals (%)',rangemode='tozero')
+        output.append(_chart('How does LWBS vary with provider load?',
+            f'{sum(band_n.values()):,} arrivals with a matched hour and positive on-duty provider count.', f,
+            'Only matched arrivals contribute. This association does not establish causation.'))
+    return output
+
+
 def render_section(snapshot, page):
-    """Render only measures already saved in the current session's snapshot."""
     if page == 'flow':
-        plots = []
-        if snapshot.arrivals:
-            plots.append(_panel('Daily eligible arrivals', dcc.Graph(id='flow-arrivals',
-                figure=arrivals_figure(snapshot.arrivals), config=GRAPH_CONFIG)))
-        if snapshot.provider_waits:
-            plots.append(_panel('Valid provider waits', dcc.Graph(id='flow-provider-waits',
-                figure=provider_wait_figure(snapshot.provider_waits), config=GRAPH_CONFIG)))
-        return [_heading('Flow', snapshot), _cards(snapshot, ('average_visits_per_day',
-            'median_door_to_triage', 'median_door_to_provider', 'median_total_los')),
-            *plots, _panel('Interpretation', html.P('Each timing measure uses its own valid source population.'))]
+        return [_heading('Flow', snapshot,'When does demand build and patient flow slow down?'),
+                _cards(snapshot, ('average_visits_per_day','median_door_to_provider','median_total_los')),
+                *_flow(snapshot)]
     if page == 'capacity':
-        audit = snapshot.staffing_audit
-        rows = ([('Hourly staffing rows', audit.source_rows),
-                 ('Duplicate hourly keys', audit.duplicate_hourly_keys),
-                 ('Missing hours in observed span', audit.nominal_missing_hours),
-                 ('Visits with one hourly match', f'{audit.matched_visits:,} / {audit.unique_visits:,}')]
-                if audit else [])
-        return [_heading('Capacity', snapshot),
-            _panel('Hourly staffing reconciliation',
-                html.Table([html.Tbody([html.Tr([html.Th(name, scope='row'), html.Td(str(value))])
-                    for name, value in rows])], className='inspection-table') if rows else
-                html.P('No matching hourly staffing table was available for this run.'),
-                html.P('The source time basis remains unconfirmed; no timezone conversion or staffing recommendation is made.'))]
+        return [_heading('Capacity',snapshot,'Does available capacity line up with demand?'),
+                *_capacity(snapshot)]
     if page == 'lwbs':
-        return [_heading('LWBS', snapshot), _cards(snapshot, ('lwbs_count', 'lwbs_rate',
-            'admission_count', 'admission_rate')),
-            _panel('Denominator', html.P('Outcome counts and rates use their recorded eligible unique-visit populations.'))]
+        return [_heading('LWBS',snapshot,'When are patients more likely to leave before being seen?'),
+                _cards(snapshot,('lwbs_count','lwbs_rate')),*_lwbs(snapshot)]
     if page == 'methodology':
         rows = [html.Tr([html.Th(result.display_name, scope='row'), html.Td(_format_value(result)),
             html.Td(result.population_name), html.Td(f'{result.valid_n:,}'),
             html.Td(f'{result.excluded_n:,}')]) for result in snapshot.results]
-        return [_heading('Methodology', snapshot),
+        return [_heading('Methodology', snapshot,'Source-backed measures and eligibility rules'),
             _panel('Source and rules', html.P(f'Source SHA-256: {snapshot.source_hash}'),
                 html.P(f'Rule profile: {snapshot.profile_version}. Exact full-row duplicates are removed from the analytical copy. Source rows remain unchanged.'),
                 html.P('Each metric has an independent population and exclusion count. Naive source timestamps are not converted.')),

@@ -1,0 +1,15 @@
+.source-ready-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+.source-ready-grid>div{display:flex;flex-direction:column;gap:6px;padding:16px;background:#102536;border:1px solid #294359;border-radius:8px}
+.source-ready-grid strong{font-size:25px;color:#e5f7f6;font-variant-numeric:tabular-nums}
+.source-ready-grid span{font-size:12px;color:#adc3d1}
+#source-summary details,#inspection-workspace details{margin-top:14px}
+#inspection-workspace{margin-top:18px}
+#inspection-workspace>button#run-analysis{font-size:17px;padding:14px 24px;min-width:180px}
+#inspection-workspace>div>details>summary,#source-summary details>summary{cursor:pointer;color:#80d8d1;font-weight:600;padding:12px 0}
+.analysis-overlay{position:fixed;inset:0;z-index:3000;background:rgba(7,16,27,.86);align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:30px}
+.analysis-overlay h2{font-size:27px;color:#e8f7f6}.analysis-overlay p{max-width:520px;color:#c3d2df;line-height:1.6}
+.analysis-spinner{width:52px;height:52px;border:5px solid #294656;border-top-color:#72d6c9;border-radius:50%;animation:analysis-spin .9s linear infinite}
+@keyframes analysis-spin{to{transform:rotate(360deg)}}
+.investigation-intro{color:#b5c6d8;max-width:720px;line-height:1.65;margin:0 0 20px}
+.investigation-chart{margin:16px 0;padding:20px}.investigation-chart h2{font-size:19px;margin:0 0 5px}.investigation-chart p{font-size:13px;color:#aac0ce;line-height:1.5}
+@media(max-width:650px){.source-ready-grid{grid-template-columns:1fr}}

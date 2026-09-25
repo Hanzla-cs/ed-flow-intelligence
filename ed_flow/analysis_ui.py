@@ -1,9 +1,10 @@
 """Browser controls for running, retaining, resetting, and displaying analysis."""
 from dash import Input, Output, State, ctx, html, no_update
+import logging
 
 from ed_flow.analysis import run_analysis
 from ed_flow.input_ui import STORE, owner_id
-from ed_flow.overview_ui import (analysis_cards, analysis_charts, analysis_notice,
+from ed_flow.overview_ui import (analysis_cards, analysis_notice,
     analysis_observations, analysis_status, badge)
 
 
@@ -20,9 +21,9 @@ def _reason(state, selected):
     if state is None:
         return 'Upload an ED operational dataset to begin analysis.'
     if not state.validated_mappings or state.validated_mappings != state.mappings:
-        return 'Inspect the supported workbook and click Validate Source before running analysis.'
+        return 'Upload and validate the supported workbook before running analysis.'
     if _mapping_for(state, selected):
-        return 'Ready. Run Analysis uses the confirmed ED visit mapping and WVMC v1 profile.'
+        return 'Workbook ready. Run Analysis to open the Command Center.'
     count = sum(mapping.confirmed and mapping.role == 'visits' and bool(mapping.fields)
                 for mapping in state.mappings)
     return ('Select one confirmed ED visits table to analyze.' if count > 1 else
@@ -80,6 +81,9 @@ def register_analysis_callbacks(app):
         except (ValueError, StopIteration) as exc:
             message = str(exc) if isinstance(exc, ValueError) else 'The selected table is no longer available.'
             return no_update, message, message
+        except Exception:
+            logging.getLogger(__name__).exception('Analysis failed for current uploaded workbook')
+            return no_update, 'Analysis failed on the server. Retry once; if it repeats, reload and upload the workbook again.', 'Analysis failed on the server. Retry once; if it repeats, reload and upload the workbook again.'
         return (revision or 0) + 1, message, message
 
     @app.callback(
@@ -103,7 +107,7 @@ def register_analysis_callbacks(app):
                 state.source.original_filename if state else 'Upload an ED operational dataset to begin analysis.',
                 [], [], [], 'Analyze Another Dataset',
                 {'display':'none'}, 'metrics-grid')
-        return (analysis_cards(snapshot), analysis_charts(snapshot), analysis_notice(snapshot),
+        return (analysis_cards(snapshot), [], analysis_notice(snapshot),
             [badge(snapshot.profile_version), badge('Uploaded source'),
              badge(f"{snapshot.result('unique_visits').value:,.0f} unique visits")],
             [html.Option(f'{snapshot.filename} · {snapshot.table_name}', value='analysis', selected=True)],

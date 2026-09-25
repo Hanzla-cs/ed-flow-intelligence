@@ -31,6 +31,7 @@ app.layout = html.Div([
             html.Button([html.Span('▦', className='nav-icon'), 'Command Center', html.Span('01', className='nav-number')], id='overview-nav', disabled=True, className='nav-item'),
             *[html.Button([html.Span(icon, className='nav-icon'), label], id='data-nav' if label == 'Data Quality' else 'nav-'+label.lower(), disabled=True, className='nav-item') for icon, label in [('⇄','Flow'), ('▤','Capacity'), ('↗','LWBS'), ('◇','Data Quality'), ('≡','Methodology')]],
         ], **{'aria-label':'Primary navigation'}),
+        html.Small('Run analysis first to open the investigation pages.', id='nav-help', className='nav-caption'),
         html.Div([html.Div([html.Span(className='dot cyan'), 'UPLOAD REQUIRED'], id='sidebar-mode', className='sidebar-status'), html.P('Upload an ED operational dataset to begin analysis.', id='sidebar-caption'), html.Small('Synthetic data only.\nNo clinical decision support.')], className='sidebar-bottom'),
         html.Div([html.Span('ED', className='facility-avatar'), html.Div([html.Strong('ED Operations'), html.Small('Dataset workspace')])], className='facility'),
     ], className='sidebar'),

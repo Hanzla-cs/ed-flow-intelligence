@@ -98,7 +98,7 @@ def _csv(content):
     return (_table('CSV table', records, notes),)
 
 
-def _xlsx(content):
+def _xlsx(content, progress=None):
     try:
         with zipfile.ZipFile(BytesIO(content)) as archive:
             members = archive.infolist()
@@ -110,6 +110,8 @@ def _xlsx(content):
                 raise IngestionError('Workbook exceeds the 32-sheet limit.')
             tables, total = [], 0
             for name in workbook.sheetnames:
+                if progress:
+                    progress(name, 0)
                 sheet = workbook[name]
                 if not hasattr(sheet, 'iter_rows'):
                     tables.append(SourceTable(name, (), (), ('Non-tabular chart sheet; no source table or role inferred.',)))
@@ -133,6 +135,8 @@ def _xlsx(content):
                         errors |= cell.data_type == 'e'
                         values.append(value)
                     records.append(tuple(values))
+                    if progress and len(records) % 1000 == 0:
+                        progress(name, len(records) - 1)
                 notes = ['First worksheet row is treated as headers; all following rows are retained.']
                 if formulas:
                     notes.append('Formulas are preserved as source expressions and are never evaluated; derived validation is pending.')
@@ -141,6 +145,8 @@ def _xlsx(content):
                 if sheet.sheet_state != 'visible':
                     notes.append('This sheet is hidden in the source workbook; it is included in inspection.')
                 tables.append(_table(sheet.title, records, tuple(notes)))
+                if progress:
+                    progress(name, len(records) - 1)
             return tuple(tables)
         finally:
             workbook.close()
@@ -150,7 +156,7 @@ def _xlsx(content):
         raise IngestionError('Could not read this XLSX. Provide an unencrypted, valid .xlsx workbook.') from exc
 
 
-def ingest(content: bytes, filename: str) -> RawSource:
+def ingest(content: bytes, filename: str, progress=None) -> RawSource:
     if not isinstance(content, bytes):
         raise IngestionError('Source content must be immutable bytes.')
     if not content:
@@ -160,6 +166,6 @@ def ingest(content: bytes, filename: str) -> RawSource:
     extension = PurePath(filename).suffix.lower()
     if extension not in ('.xlsx', '.csv'):
         raise IngestionError('Choose a .xlsx workbook or .csv file.')
-    tables = _xlsx(content) if extension == '.xlsx' else _csv(content)
+    tables = _xlsx(content, progress) if extension == '.xlsx' else _csv(content)
     return RawSource(filename, extension[1:], len(content), sha256(content).hexdigest(),
                      datetime.now(timezone.utc).isoformat(), str(uuid.uuid4()), tables, content)

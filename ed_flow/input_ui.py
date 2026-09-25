@@ -45,6 +45,7 @@ def empty_state(message='Upload an ED operational dataset to begin analysis.'):
 def input_layout():
     return html.Main([
         dcc.Store(id='source-token', storage_type='memory'),
+        dcc.Store(id='upload-state', storage_type='memory'),
         dcc.Store(id='mapping-revision', data=0, storage_type='memory'),
         dcc.Store(id='validation-revision', data=0, storage_type='memory'),
         dcc.Store(id='analysis-revision', data=0, storage_type='memory'),
@@ -53,7 +54,7 @@ def input_layout():
             html.H1('Data input & inspection'),
             html.P('Understand the source before running analysis.', className='subtitle')]),
             html.Button('← Enter Command Center', id='back-overview', disabled=True)], className='page-heading'),
-        html.Div([html.Strong('Inspect, confirm, then run. '),
+        html.Div([html.Strong('Upload, validate, then run. '),
             'Field and outcome meanings stay explicit. Run Analysis uses the WVMC v1 rule profile and keeps the raw source unchanged.'],
             className='preview-notice input-notice'),
         html.Div([
@@ -65,6 +66,7 @@ def input_layout():
             ]),
         ], className='input-dropzone'),
         html.Div(id='upload-progress', role='status', **{'aria-live':'polite'}),
+        html.Div(id='upload-stages', role='status'),
         html.Div('Validation status: upload a workbook to begin.', id='upload-validation-status', role='status'),
         html.Details([html.Summary('Supported V1 workbook schema'),
             html.P('Use the supplied WVMC raw workbook format with the same headers and field meanings. Row counts and values may differ. The first row contains headers; date/time cells must be valid source timestamps.'),
@@ -227,13 +229,20 @@ def register_callbacks(app):
         return source_summary(state.source), options, confirmed_visits or (options[0]['value'] if options else None), {}, {}
 
     @app.callback(Output('upload-validation-status','children'),
-                  Input('source-token','data'), Input('validation-revision','data'))
-    def upload_validation_status(token, _):
+                  Input('source-token','data'), Input('validation-revision','data'),
+                  Input('upload-state','data'))
+    def upload_validation_status(token, _, upload_state):
+        if upload_state and upload_state.get('state') == 'processing':
+            return 'Validation status: processing — ' + upload_state.get('stage', 'workbook processing')
+        if upload_state and upload_state.get('state') == 'error':
+            return 'Validation status: failed. See the upload error above.'
         state = STORE.get(owner_id(), token)
         if not state:
+            if upload_state and upload_state.get('state') == 'ready':
+                return 'Validation status: both sheets validated; connecting workbook session.'
             return 'Validation status: no workbook uploaded.'
         if state.validated_mappings and state.validated_mappings == state.mappings:
-            return 'Validation status: validated. Run Analysis is available.'
+            return 'Validation status: validated — ED_Visits and Hourly_Staffing. Run Analysis is available.'
         return 'Validation status: pending. Click Validate Source after inspecting the sheets.'
 
     @app.callback(Output('validation-revision','data'), Output('validation-message','children'),
@@ -303,7 +312,7 @@ def register_callbacks(app):
             html.P('Case, spaces and underscores are normalized for matching only. Ambiguous and unmapped columns remain unresolved and are preserved.'),
             html.P('The supported disposition codes are mapped explicitly; unknown codes remain unresolved.' if supported else
                    'This table is available for inspection only. V1 analysis requires the supported workbook structure.')]
-        return content, html.P('Supported V1 field mapping is applied. Inspect the source and click Validate Source.' if supported else
+        return content, html.P('Supported V1 field mapping is applied. Both sheets are validated automatically during upload.' if supported else
                               suggest_role(table).reason + ' The selected role is not saved until you confirm.')
 
     @app.callback(Output('mapping-revision','data'), Output('confirmation-message','children'),
@@ -346,7 +355,7 @@ def register_callbacks(app):
             return 'No active source. Upload a file to inspect capabilities.', ''
         if is_supported_wvmc_schema(state.source):
             message = html.P('Supported ED workbook recognized. Source validation is complete.' if state.validated_mappings
-                             else 'Supported ED workbook recognized. Click Validate Source to review its structure and quality checks.')
+                             else 'Supported ED workbook recognized. Workbook validation must finish before analysis.')
             return message, message
         message = html.P('Unsupported V1 structure. Inspect the file above, then upload a workbook matching the documented ED_Visits and Hourly_Staffing schema.')
         return message, message

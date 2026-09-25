@@ -1,113 +1,111 @@
-/* Stream the selected file as multipart data; never put workbook bytes in Dash state. */
+/* Multipart receipt + bounded polling. Workbook bytes never enter Dash state. */
 (function () {
   const LIMIT = 20 * 1024 * 1024;
   let currentRequest = null;
+  let generation = 0;
 
   function installFileInput() {
     const slot = document.getElementById('native-upload-slot');
     if (!slot || document.getElementById('source-file')) return false;
     const input = document.createElement('input');
-    input.id = 'source-file';
-    input.type = 'file';
-    input.accept = '.xlsx';
-    input.className = 'source-file-input';
-    slot.appendChild(input);
-    return true;
+    input.id = 'source-file'; input.type = 'file'; input.accept = '.xlsx';
+    input.className = 'source-file-input'; slot.appendChild(input); return true;
   }
-
   if (!installFileInput()) {
-    const observer = new MutationObserver(function () {
-      if (installFileInput()) observer.disconnect();
-    });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    const observer = new MutationObserver(function () { if (installFileInput()) observer.disconnect(); });
+    observer.observe(document.documentElement, {childList:true, subtree:true});
   }
-
-  function status(message, kind) {
+  function props(id, value) {
+    if (typeof window.dash_clientside?.set_props !== 'function') throw new Error('Dashboard connection unavailable. Refresh and retry.');
+    window.dash_clientside.set_props(id, value);
+  }
+  function status(stage, detail, state, history) {
     const element = document.getElementById('upload-progress');
-    if (!element) return;
-    element.textContent = message;
-    element.dataset.state = kind;
-  }
-
-  function sourceToken(value) {
-    if (!window.dash_clientside || typeof window.dash_clientside.set_props !== 'function') {
-      throw new Error('Dashboard connection unavailable');
+    if (element) {
+      element.textContent = stage + (detail ? ' · ' + detail : '');
+      element.dataset.state = state;
     }
-    window.dash_clientside.set_props('source-token', { data: value });
+    const steps = document.getElementById('upload-stages');
+    if (steps) steps.textContent = (history || []).join(' → ');
+    props('upload-state', {data:{stage, state}});
   }
-
-  function upload(file, input) {
+  async function upload(file, input) {
+    const mine = ++generation;
     if (currentRequest) currentRequest.abort();
-    try { sourceToken(null); } catch (_) {
-      status('Upload failed. Refresh the page and try again.', 'error');
-      return;
-    }
-    if (!file || !file.name.toLowerCase().endsWith('.xlsx')) {
-      status('Upload failed. Choose a WVMC-format XLSX workbook.', 'error');
-      return;
-    }
-    if (file.size > LIMIT) {
-      status('Upload failed. The workbook exceeds the 20 MiB limit.', 'error');
-      return;
-    }
-
-    const size = (file.size / 1048576).toFixed(2);
-    status('Uploading ' + file.name + ' (' + size + ' MiB) · 0%', 'uploading');
+    const began = Date.now();
     input.disabled = true;
-    const request = new XMLHttpRequest();
-    currentRequest = request;
-    request.open('POST', '/api/upload', true);
-    request.responseType = 'json';
-    request.timeout = 300000;
-    request.upload.onprogress = function (event) {
-      if (event.lengthComputable && currentRequest === request) {
-        const percent = Math.min(100, Math.round(event.loaded * 100 / event.total));
-        status(percent < 100
-          ? 'Uploading ' + file.name + ' (' + size + ' MiB) · ' + percent + '%'
-          : 'Upload received. Inspecting ' + file.name + ' (' + size + ' MiB)…',
-          percent < 100 ? 'uploading' : 'inspecting');
-      }
-    };
-    request.onload = function () {
-      if (currentRequest !== request) return;
-      const body = request.response || {};
-      if (request.status === 200 && body.token) {
-        try {
-          sourceToken(body.token);
-          status('Uploaded ' + body.filename + ' (' + size + ' MiB). Sheets detected. Validate Source to continue.', 'complete');
-        } catch (_) {
-          status('Upload received, but the page could not refresh. Please reload and try again.', 'error');
-        }
-      } else {
-        status(body.error || 'Upload failed. Please try again.', 'error');
-      }
-    };
-    request.onerror = function () {
-      if (currentRequest === request) status('Upload failed. Check the connection and try again.', 'error');
-    };
-    request.ontimeout = function () {
-      if (currentRequest === request) status('Upload timed out. Please try again.', 'error');
-    };
-    request.onloadend = function () {
-      if (currentRequest === request) currentRequest = null;
-      input.disabled = false;
-      input.value = '';
-    };
-    const form = new FormData();
-    form.append('file', file, file.name);
-    request.send(form);
-  }
-
-  document.addEventListener('change', function (event) {
-    if (event.target && event.target.id === 'source-file') {
-      upload(event.target.files && event.target.files[0], event.target);
+    function fail(message) {
+      if (mine !== generation) return;
+      status('Upload failed', message, 'error');
+      props('source-token', {data:null});
+      input.disabled = false; input.value = '';
     }
+    try {
+      props('source-token', {data:null});
+      if (!file || !file.name.toLowerCase().endsWith('.xlsx')) throw new Error('Choose a WVMC-format XLSX workbook.');
+      if (file.size > LIMIT) throw new Error('The workbook exceeds the 20 MiB limit.');
+      const label = file.name + ' (' + (file.size / 1048576).toFixed(2) + ' MiB)';
+      status('Uploading file...', label + ' · 0%', 'processing');
+      const receipt = await new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest(); currentRequest = request;
+        request.open('POST', '/api/upload', true); request.responseType = 'json'; request.timeout = 120000;
+        request.upload.onprogress = event => {
+          if (mine !== generation || !event.lengthComputable) return;
+          const percent = Math.round(event.loaded * 100 / event.total);
+          status(percent < 100 ? 'Uploading file...' : 'Reading workbook...',
+                 label + (percent < 100 ? ' · ' + percent + '%' : ' · waiting for server receipt'), 'processing');
+        };
+        request.onload = () => {
+          if (request.status === 202 && request.response?.job_id) resolve(request.response);
+          else reject(new Error(request.response?.error || 'Server returned HTTP ' + request.status + ' during upload. Retry the file.'));
+        };
+        request.onerror = () => reject(new Error('The upload connection failed. Check your connection and retry.'));
+        request.ontimeout = () => reject(new Error('File transfer timed out after two minutes. Retry the upload.'));
+        request.onabort = () => reject(new Error('Upload cancelled.'));
+        const form = new FormData(); form.append('file', file, file.name); request.send(form);
+      });
+      if (mine !== generation) return;
+      currentRequest = null;
+      let failures = 0;
+      while (mine === generation) {
+        if (Date.now() - began > 600000) throw new Error('Workbook processing exceeded ten minutes. Retry the upload; the server may be overloaded.');
+        let response;
+        try {
+          response = await fetch('/api/upload/' + encodeURIComponent(receipt.job_id), {cache:'no-store', signal:AbortSignal.timeout(15000)});
+        } catch (error) {
+          if (++failures >= 3) throw new Error('Cannot reach the workbook processor after three attempts. Reload and upload again.');
+          status('Checking workbook processor...', 'Connection interrupted; retrying (' + failures + '/3)', 'processing');
+          await new Promise(resolve => setTimeout(resolve, 2000)); continue;
+        }
+        if (mine !== generation) return;
+        let body;
+        try { body = await response.json(); } catch (_) { throw new Error('Server returned HTTP ' + response.status + ' without a processing result. Retry the upload.'); }
+        if (!response.ok || body.state === 'error') throw new Error((body.error || 'Server returned HTTP ' + response.status) + (body.id ? ' Reference: ' + body.id : ''));
+        failures = 0;
+        status(body.stage + (body.state === 'ready' ? '.' : '...'),
+               body.state === 'ready' ? label + ' · both sheets validated' : (body.detail || label) + ' · ' + Math.round(body.elapsed_seconds) + 's elapsed',
+               body.state, body.history);
+        if (body.state === 'ready') {
+          props('source-token', {data:body.token});
+          input.disabled = false; input.value = '';
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+    } catch (error) { fail(error.message); }
+    finally { if (mine === generation) currentRequest = null; }
+  }
+  document.addEventListener('change', event => {
+    if (event.target?.id === 'source-file') upload(event.target.files?.[0], event.target);
   });
-  document.addEventListener('click', function (event) {
-    if (event.target && event.target.closest('#clear-source, #open-data')) {
+  document.addEventListener('click', event => {
+    if (event.target?.closest('#clear-source, #open-data')) {
+      generation++;
       if (currentRequest) currentRequest.abort();
       currentRequest = null;
-      status('', 'idle');
+      const input = document.getElementById('source-file');
+      if (input) { input.disabled = false; input.value = ''; }
+      status('', '', 'idle');
     }
   });
 })();

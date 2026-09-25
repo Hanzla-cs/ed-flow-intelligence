@@ -104,7 +104,8 @@ def register_analysis_callbacks(app):
                 [], [], [], 'Analyze Another Dataset',
                 {'display':'none'}, 'metrics-grid')
         return (analysis_cards(snapshot), analysis_charts(snapshot), analysis_notice(snapshot),
-            [badge(snapshot.profile_version), badge('Uploaded source')],
+            [badge(snapshot.profile_version), badge('Uploaded source'),
+             badge(f"{snapshot.result('unique_visits').value:,.0f} unique visits")],
             [html.Option(f'{snapshot.filename} · {snapshot.table_name}', value='analysis', selected=True)],
             [html.Span(className='dot cyan'), 'ANALYSIS READY'],
             f'{snapshot.filename} · {snapshot.profile_version}',

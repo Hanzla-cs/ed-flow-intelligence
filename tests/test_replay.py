@@ -103,5 +103,11 @@ def test_replay_callback_next_previous_and_source_replacement():
         view = invoke(client, '..replay-date.date...', values, changed='source-token.data')
         assert view['replay-content']['children'] == []
         validate(client, token2); run(client, token2)
+        nav = invoke(client, '..main-content.style...', {
+            ('source-token','data'): token2, ('analysis-revision','data'):2,
+            ('open-data','n_clicks'):1,
+        }, changed=['open-data.n_clicks', 'source-token.data', 'analysis-revision.data'])
+        assert nav['main-content']['style'] == {}
+        assert nav['data-workspace']['style'] == {'display':'none'}
         view = invoke(client, '..replay-date.date...', values, changed='replay-hour.value')
         assert 'Provider Capacity Pressure' not in str(view)

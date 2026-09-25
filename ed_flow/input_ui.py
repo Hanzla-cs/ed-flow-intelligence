@@ -176,10 +176,12 @@ def register_callbacks(app):
         pages = {'data-nav':'quality', 'nav-flow':'flow', 'nav-capacity':'capacity',
                  'nav-lwbs':'lwbs', 'nav-methodology':'methodology'}
         page = (pages.get(trigger, 'overview') if ready else 'input')
-        if trigger in ('open-data','quality-input','source-token'):
-            page = 'input'
-        elif trigger == 'analysis-revision':
+        # An upload and a quick small-source analysis can be delivered together
+        # by Dash. The completed analysis wins over an earlier upload event.
+        if 'analysis-revision.data' in ctx.triggered_prop_ids:
             page = 'overview' if ready else 'input'
+        elif trigger in ('open-data','quality-input'):
+            page = 'input'
         hidden = {'display':'none'}
         section = page in ('flow','capacity','lwbs','methodology')
         return ({} if page == 'overview' else hidden,

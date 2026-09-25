@@ -23,7 +23,7 @@ def invoke(client, prefix, values, *, changed):
                         value=values.get((item['id'], item['property']))) for item in spec['inputs']],
         'state': [dict(id=item['id'], property=item['property'],
                        value=values.get((item['id'], item['property']))) for item in spec['state']],
-        'changedPropIds': [changed],
+        'changedPropIds': changed if isinstance(changed, list) else [changed],
     }
     response = client.post('/_dash-update-component', json=payload)
     assert response.status_code == 200, response.get_data(as_text=True)

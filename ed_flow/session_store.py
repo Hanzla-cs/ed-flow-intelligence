@@ -6,6 +6,7 @@ from time import monotonic
 from ed_flow.ingestion import RawSource
 from ed_flow.mapping import CanonicalMapping
 from ed_flow.analysis import AnalysisSnapshot
+from ed_flow.quality_models import ValidationReport
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,7 @@ class InspectionSession:
     analysis: AnalysisSnapshot | None = None
     validated_mappings: tuple[CanonicalMapping, ...] = ()
     validation_summary: tuple[tuple[str, object], ...] = ()
+    validation_reports: tuple[ValidationReport, ...] = ()
 
 
 class SessionStore:
@@ -30,13 +32,14 @@ class SessionStore:
             if deadline <= now:
                 del self._items[owner]
 
-    def put(self, owner, source, validation_summary=()):
+    def put(self, owner, source, validation_summary=(), validation_reports=()):
         with self._lock:
             self._purge()
             if owner not in self._items and len(self._items) >= self.max_sessions:
                 raise ValueError('The local session limit is reached. Clear an existing session or try again later.')
             self._items[owner] = (monotonic() + self.ttl,
-                                  InspectionSession(source, validation_summary=tuple(validation_summary)))
+                                  InspectionSession(source, validation_summary=tuple(validation_summary),
+                                                    validation_reports=tuple(validation_reports)))
         # A daemon timer removes expired data even if no more requests arrive.
         timer = Timer(self.ttl + .1, self.purge)
         timer.daemon = True

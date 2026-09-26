@@ -178,11 +178,16 @@ def register_quality_callbacks(app):
         if not state:
             return empty,'',{'display':'none'},None,[]
         mappings = effective_mappings(state)
-        reports = validate_source(state.source,mappings)
-        report = next((r for r in reports if r.table_name == name),None)
+        report = next((r for r in state.validation_reports
+                       if r.table_name == name and r.mapping in mappings), None)
+        reports = state.validation_reports if report is not None else validate_source(state.source,mappings)
+        report = report or next((r for r in reports if r.table_name == name),None)
         if report is None:
             return html.Div([html.H2('Table role is unresolved'),html.P('Select and confirm a role in Data input. No semantic meaning is inferred.')],className='panel input-section'),'',{'display':'none'},None,[]
-        capabilities = detect_capabilities(state.source,mappings,reports)
+        # Supported upload validation already established the report above. The
+        # structural capability view avoids recomputing every parsed source cell.
+        capabilities = (detect_capabilities(state.source, mappings) if state.validation_reports
+                        else detect_capabilities(state.source,mappings,reports))
         rendered = render_report(report,capabilities,state.source,state.analysis)
         if is_supported_wvmc_schema(state.source):
             return rendered,'',{'display':'none'},None,[]

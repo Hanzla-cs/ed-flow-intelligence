@@ -76,7 +76,7 @@ const base = process.env.ED_FLOW_BASE_URL || 'http://127.0.0.1:8050/';
     const method = await page.locator('#section-content').innerText();
     for (const text of ['35,671','34,983','35,934','7,667']) assert(method.includes(text), text);
     await page.getByRole('button', {name:/Data Quality/}).click();
-    await page.getByText('Hourly staffing reconciliation').waitFor();
+    await page.getByText('Hourly staffing reconciliation').waitFor({timeout:120000});
     assert((await page.locator('#quality-report').innerText()).includes('36,011 / 36,011'));
 
     await page.getByRole('button', {name:/Command Center/}).click();

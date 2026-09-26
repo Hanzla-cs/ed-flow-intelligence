@@ -75,7 +75,6 @@ def register_upload_route(server, store, owner_id):
                 ('exact_duplicates', duplicates), ('unique_visits', visits.row_count - duplicates),
                 ('chronology_findings', len(chronology)),
             )
-            del report
             stage('Validating Hourly_Staffing')
             capacity_source, capacity_table, capacity_mapping = staffing_view(source)
             capacity_report = validate_table(capacity_source, capacity_table, capacity_mapping)
@@ -83,7 +82,7 @@ def register_upload_route(server, store, owner_id):
             del capacity_report, capacity_source
             summary = tuple((key, capacity_table.row_count if key == 'staffing_rows' else value)
                             for key, value in summary)
-            token = store.put(owner, source, summary)
+            token = store.put(owner, source, summary, (report,))
             store.save_mapping(owner, token, mapping)
             state = store.get(owner, token)
             store.save_validation(owner, token, state.mappings)

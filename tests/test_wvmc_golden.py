@@ -30,6 +30,18 @@ EXPECTED = {
     'staffing_joined_visits': (36011, None, 36011),
 }
 
+# Approved workbook calculations before display rounding. These assertions keep
+# a population or formula change from hiding behind the published precision.
+EXPECTED_UNROUNDED = {
+    'average_visits_per_day': Decimal('98.66027397260273972602739726'),
+    'lwbs_rate': Decimal('2.646413595845713809669267724'),
+    'admission_rate': Decimal('21.32959373524756324456416095'),
+    'median_door_to_triage': Decimal('8.933333333333333333333333333'),
+    'median_door_to_provider': Decimal('33.95'),
+    'median_total_los': Decimal('208.3666666666666666666666667'),
+    'median_admitted_boarding': Decimal('82.75'),
+}
+
 
 def reconciliation():
     source = load_wvmc_source()
@@ -83,6 +95,8 @@ def test_raw_wvmc_golden_reconciliation():
     source, report, data, staffing_report, joined, rows = reconciliation()
     assert source.sha256 == '4a8c4ed5c3d14cb67116a68863eef40b8c94df6e99de290546d4b19c98facc68'
     assert all(row['status'] == 'PASS' for row in rows), [row for row in rows if row['status'] != 'PASS']
+    calculated = {row['metric']: row['actual'] for row in rows}
+    assert {name: calculated[name] for name in EXPECTED_UNROUNDED} == EXPECTED_UNROUNDED
     assert data.population('provider_seen_visits').valid_n == 35058
     assert data.population('admitted_visits').valid_n == 7681
     assert data.population('age_analysis_visits').valid_n == 35934

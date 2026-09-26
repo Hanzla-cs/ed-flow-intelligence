@@ -8,6 +8,7 @@ from ed_flow.analysis_ui import register_analysis_callbacks
 from ed_flow.input_ui import STORE
 from ed_flow.upload_http import register_upload_route
 from ed_flow.command_ui import command_layout, register_command_callbacks
+from ed_flow.analysis_progress import register_analysis_progress_route
 
 app = Dash(__name__, title='ED Flow Intelligence | Command Center', update_title=None)
 server = app.server
@@ -67,6 +68,7 @@ register_quality_callbacks(app)
 register_analysis_callbacks(app)
 register_command_callbacks(app)
 register_upload_route(server, STORE, owner_id)
+register_analysis_progress_route(server, owner_id)
 
 if __name__ == '__main__':
     from waitress import serve

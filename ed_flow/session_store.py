@@ -14,6 +14,7 @@ class InspectionSession:
     mappings: tuple[CanonicalMapping, ...] = ()
     analysis: AnalysisSnapshot | None = None
     validated_mappings: tuple[CanonicalMapping, ...] = ()
+    validation_summary: tuple[tuple[str, object], ...] = ()
 
 
 class SessionStore:
@@ -29,12 +30,13 @@ class SessionStore:
             if deadline <= now:
                 del self._items[owner]
 
-    def put(self, owner, source):
+    def put(self, owner, source, validation_summary=()):
         with self._lock:
             self._purge()
             if owner not in self._items and len(self._items) >= self.max_sessions:
                 raise ValueError('The local session limit is reached. Clear an existing session or try again later.')
-            self._items[owner] = (monotonic() + self.ttl, InspectionSession(source))
+            self._items[owner] = (monotonic() + self.ttl,
+                                  InspectionSession(source, validation_summary=tuple(validation_summary)))
         # A daemon timer removes expired data even if no more requests arrive.
         timer = Timer(self.ttl + .1, self.purge)
         timer.daemon = True

@@ -114,7 +114,11 @@ def input_layout():
             ]),
         ], id='inspection-workspace', style={'display':'none'}),
         html.Div([html.Div(className='analysis-spinner'), html.H2('Analyzing dataset…'),
-                  html.P('Preparing validated visits and calculating flow, staffing, and replay measures. This can take a minute.')],
+                  html.P('Starting validated analysis.', id='analysis-stage'),
+                  html.Div(id='analysis-stage-history', className='analysis-stage-history'),
+                  html.P('Elapsed: 0 seconds', id='analysis-elapsed', className='analysis-elapsed'),
+                  html.P('For a 5.73 MiB / 36,119-row WVMC workbook, two measured public runs completed analysis in approximately 44–45 seconds.',
+                         className='analysis-timing-note')],
                  id='analysis-overlay', className='analysis-overlay', style={'display':'none'}, role='status', **{'aria-live':'polite'}),
     ], id='data-workspace')
 
@@ -132,15 +136,27 @@ def effective_mappings(state):
     return tuple(mappings)
 
 
-def source_summary(source, validated=False):
+def source_summary(source, validated=False, validation_summary=()):
     visits = next((t for t in source.tables if t.name == 'ED_Visits'), None)
     staffing = next((t for t in source.tables if t.name == 'Hourly_Staffing'), None)
+    summary = dict(validation_summary)
     return html.Section([
-        html.Div([html.H2('Workbook ready' if validated else 'Workbook loaded'), status_badge('Validation passed' if validated else 'Validation pending')], className='input-title-row'),
+        html.Div([html.H2('✓ Dataset Validated' if validated else 'Workbook loaded'), status_badge('Validation passed' if validated else 'Validation pending')], className='input-title-row'),
         html.P(source.original_filename),
         html.Div([html.Div([html.Strong(f'{visits.row_count:,}' if visits else '—'), html.Span('ED visits · raw rows')]),
                   html.Div([html.Strong(f'{staffing.row_count:,}' if staffing else '—'), html.Span('Hourly staffing · raw rows')]),
                   html.Div([html.Strong(f'{source.size_bytes / 1048576:.2f} MiB'), html.Span('Workbook size')])], className='source-ready-grid'),
+        html.Section([html.H3('Dataset Summary'),
+            data_table(['Calculated source check', 'Count'], [
+                ('Raw ED rows', f"{summary.get('raw_visit_rows', visits.row_count if visits else 0):,}"),
+                ('Hourly staffing rows', f"{summary.get('staffing_rows', staffing.row_count if staffing else 0):,}"),
+                ('Exact duplicates', f"{summary.get('exact_duplicates', 0):,}"),
+                ('Unique analytical visits', f"{summary.get('unique_visits', 0):,}"),
+                ('Visits with one or more chronology findings', f"{summary.get('chronology_findings', 0):,}"),
+            ]),
+            html.P('Chronology findings are surfaced for review. Each metric applies its own eligibility rule; a finding does not universally delete the visit.'),
+            html.P('Required analysis sheets detected: ED_Visits and Hourly_Staffing.'),
+        ], className='dataset-summary'),
         html.Details([html.Summary('Workbook provenance and sheet details'),
         html.Dl([
             html.Div([html.Dt('File type'), html.Dd(source.file_type.upper())]),
@@ -241,7 +257,7 @@ def register_callbacks(app):
         options = [{'label':t.name,'value':t.name} for t in state.source.tables]
         confirmed_visits = next((m.table_name for m in state.mappings
                                  if m.confirmed and m.role == 'visits'), None)
-        return source_summary(state.source, bool(state.validated_mappings)), options, confirmed_visits or (options[0]['value'] if options else None), {}, {}, {'display':'none'}
+        return source_summary(state.source, bool(state.validated_mappings), state.validation_summary), options, confirmed_visits or (options[0]['value'] if options else None), {}, {}, {'display':'none'}
 
     @app.callback(Output('upload-validation-status','children'),
                   Input('source-token','data'), Input('validation-revision','data'),

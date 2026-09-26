@@ -11,6 +11,13 @@ PRIMARY_METRICS = (
 )
 OPTIONAL_METRICS = ('lwbs_rate', 'admission_rate', 'median_admitted_boarding')
 ACCENTS = ('cyan', 'blue', 'violet', 'amber')
+METRIC_HELP = {
+    'lwbs_count': 'Visits recorded as leaving before being seen.',
+    'lwbs_rate': 'Visits recorded as leaving before being seen.',
+    'median_door_to_provider': 'Time from recorded ED arrival to first recorded provider contact.',
+    'median_admitted_boarding': ('For admitted visits, time between the recorded admission/disposition '
+                                 'decision and ED departure.'),
+}
 
 
 def badge(text, kind=''):
@@ -19,7 +26,9 @@ def badge(text, kind=''):
 
 def metric(item):
     return html.Article([
-        html.Div(html.Span(item['label']), className='metric-label'),
+        html.Div([html.Span(item['label']),
+                  html.Abbr('i', title=item['definition'], className='metric-info') if item.get('definition') else None],
+                 className='metric-label'),
         html.Div([html.Strong(item['value']), html.Span(item['unit'])], className='metric-value'),
         html.P(item['context'], className='denominator'),
         html.Div([html.Span(className=f'dot {item["accent"]}'), item['note']], className='metric-note'),
@@ -92,7 +101,8 @@ def _result_card(result, accent):
         context = f'n = {result.valid_n:,} eligible visits · {result.excluded_n:,} source rows excluded'
     note = result.warnings[0] if result.warnings else 'Calculated from this source'
     return metric(dict(label=result.display_name, value=_format_value(result), unit=result.unit,
-                       context=context, note=note, accent=accent))
+                       context=context, note=note, accent=accent,
+                       definition=METRIC_HELP.get(result.metric_id)))
 
 
 def analysis_cards(snapshot):
@@ -165,7 +175,8 @@ def analysis_notice(snapshot):
     return [html.Span('i', className='info-icon'),
             html.Div([html.Strong('Analysis complete · uploaded source. '),
                       f'{snapshot.filename} · {snapshot.table_name} · {snapshot.profile_version}. '
-                      'Values and charts below come from this source and its confirmed mapping.'])]
+                      'Values and charts below come from this source and its confirmed mapping. ',
+                      html.A('View methodology', href='#', className='methodology-link')])]
 
 
 def preview_status(source=None):
@@ -186,6 +197,10 @@ def analysis_status(snapshot):
         html.Div([html.Span('Analytics & validation'), html.Strong('Calculated')], className='status-row'),
         html.Div([html.Span('Source time basis'), html.Strong(snapshot.mapping.time_basis.description or 'Unconfirmed')], className='status-row'),
         html.Div([html.Span('Rule profile'), html.Strong(snapshot.profile_version)], className='status-row'),
+        html.Div([html.Span('Last analysis completed'),
+                  html.Strong((snapshot.completed_at_utc or 'Unavailable') +
+                              (' · application session timestamp (UTC)' if snapshot.completed_at_utc else ''))],
+                 className='status-row'),
         html.P('Each measure uses its own valid population. Open Data Quality for field and timing details.', className='status-next')]
 
 

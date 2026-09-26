@@ -3,6 +3,7 @@ from dash import Input, Output, State, ctx, html, no_update
 import logging
 
 from ed_flow.analysis import run_analysis
+from ed_flow.analysis_progress import begin, advance, finish, fail
 from ed_flow.input_ui import STORE, owner_id
 from ed_flow.overview_ui import (analysis_cards, analysis_notice,
     analysis_observations, analysis_status, badge)
@@ -79,14 +80,20 @@ def register_analysis_callbacks(app):
                 if mapping is None:
                     return no_update, 'Confirm an ED visits table first.', 'Confirm an ED visits table first.'
                 table = next(table for table in state.source.tables if table.name == mapping.table_name)
-                snapshot = run_analysis(state.source, table, mapping)
+                owner = owner_id()
+                begin(owner)
+                snapshot = run_analysis(state.source, table, mapping,
+                    progress=lambda completed, stage, detail: advance(owner, completed, stage, detail))
                 STORE.save_analysis(owner_id(), token, snapshot, state.mappings)
+                finish(owner)
                 message = f'Analysis complete for {state.source.original_filename}. Command Center now shows calculated operating conditions.'
         except (ValueError, StopIteration) as exc:
             message = str(exc) if isinstance(exc, ValueError) else 'The selected table is no longer available.'
+            fail(owner_id(), message)
             return no_update, message, message
         except Exception:
             logging.getLogger(__name__).exception('Analysis failed for current uploaded workbook')
+            fail(owner_id(), 'The server could not complete this analysis.')
             return no_update, 'Analysis failed on the server. Retry once; if it repeats, reload and upload the workbook again.', 'Analysis failed on the server. Retry once; if it repeats, reload and upload the workbook again.'
         return (revision or 0) + 1, message, message
 

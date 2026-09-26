@@ -1,6 +1,7 @@
 """Single entry point from a confirmed source to auditable results and chart data."""
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from ed_flow.mapping import CanonicalMapping
@@ -50,18 +51,25 @@ class AnalysisSnapshot:
     waits_unavailable_reason: str = ''
     staffing_audit: StaffingAudit | None = None
     replay: object = None
+    completed_at_utc: str = ''
 
     def result(self, metric_id):
         return next((item for item in self.results if item.metric_id == metric_id), None)
 
 
-def run_analysis(source, table, mapping, profile=WVMCProfile()):
+def run_analysis(source, table, mapping, profile=WVMCProfile(), progress=None):
     """Calculate once, outside UI callbacks; never use preview fixtures."""
     if not mapping.confirmed or mapping.role != 'visits':
         raise ValueError('Confirm an ED visits table and its field meanings before analysis.')
     report = validate_table(source, table, mapping)
+    if progress:
+        progress('Validation complete', 'Processing source', 'Building metric-specific visit populations')
     dataset = build_wvmc_dataset(source, table, report, profile)
+    if progress:
+        progress('Processing source complete', 'Calculating metrics', 'Calculating results and eligible populations')
     results = calculate_metrics(dataset)
+    if progress:
+        progress('Calculating metrics complete', 'Building analysis', 'Preparing charts, staffing audit, and historical replay')
 
     arrivals = ()
     arrival_reason = ''
@@ -97,4 +105,5 @@ def run_analysis(source, table, mapping, profile=WVMCProfile()):
 
     return AnalysisSnapshot(source.sha256, source.run_id, source.original_filename,
         table.name, mapping, profile.version, results, arrivals, provider_waits,
-        arrival_reason, wait_reason, staffing_audit, replay)
+        arrival_reason, wait_reason, staffing_audit, replay,
+        datetime.now(timezone.utc).isoformat(timespec='seconds'))

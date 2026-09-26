@@ -8,6 +8,9 @@
 #inspection-workspace>div>details>summary,#source-summary details>summary{cursor:pointer;color:#80d8d1;font-weight:600;padding:12px 0}
 .analysis-overlay{position:fixed;inset:0;z-index:3000;background:rgba(7,16,27,.86);align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:30px}
 .analysis-overlay h2{font-size:27px;color:#e8f7f6}.analysis-overlay p{max-width:520px;color:#c3d2df;line-height:1.6}
+.analysis-stage-history{max-width:760px;color:#91d8cf;font-size:12px;line-height:1.8;margin:6px 0 2px}.analysis-elapsed{font-variant-numeric:tabular-nums;font-size:12px}
+.analysis-timing-note{font-size:12px;color:#91a9ba!important}
+.metric-info{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;margin-left:7px;border:1px solid #668497;border-radius:50%;color:#9eddd7;text-decoration:none;cursor:help;font-size:11px}.methodology-link{color:#82d9d2;font-size:12px;font-weight:600}
 .analysis-spinner{width:52px;height:52px;border:5px solid #294656;border-top-color:#72d6c9;border-radius:50%;animation:analysis-spin .9s linear infinite}
 @keyframes analysis-spin{to{transform:rotate(360deg)}}
 .investigation-intro{color:#b5c6d8;max-width:720px;line-height:1.65;margin:0 0 20px}

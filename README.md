@@ -122,8 +122,8 @@ conclusions are produced.
 3. Select the appropriate sheet and inspect the source-to-canonical suggestions.
 4. The supported schema supplies the documented field and disposition mappings,
    independently of the original file hash. Leave the time basis unresolved unless documented.
-5. Click **Validate Source** to confirm supported structure and inspect the validation summary.
-6. Click **Run Analysis** to enter **Command Center**. Choose a historical date and hour,
+5. Wait for **Dataset Validated**. The supported structure and both required sheets are validated automatically; Run Analysis remains disabled until this completes.
+6. Click **Run Analysis** to enter **Command Center**. The overlay reports actual completed stages and elapsed time. Choose a historical date and hour,
    or use Previous Hour / Next Hour. All nine operating measures recalculate from the upload.
    Open a surfaced signal’s **Evidence from this dataset** section to inspect its rule and source rows.
 7. Review Flow, Capacity, LWBS, Data Quality, and Methodology. Each section uses
@@ -158,7 +158,7 @@ no authentication, durable storage, multi-instance scaling, or clinical use.
 
 Open the [public prototype](https://ed-flow-intelligence-demo.onrender.com/)
 in a fresh browser session. Confirm the empty upload state, upload the raw
-WVMC workbook, click **Validate Source**, then **Run Analysis**. Compare the cards, source
+WVMC workbook, wait for **Dataset Validated**, then click **Run Analysis**. Compare the cards, source
 charts, denominators, and staffing audit with the
 [reconciliation report](docs/wvmc-golden-reconciliation.md). Navigate to Data
 Quality and the other analytical sections, then choose **Analyze Another Dataset**.
@@ -174,6 +174,8 @@ Set `ED_FLOW_BASE_URL` to the public URL to run the same two isolated browser
 sessions against Render.
 Export remains disabled. Analytical sections are gated until a successful run.
 The Dataset selector only identifies the current source. Signals show conservative operational considerations under local policy, without causal claims or staffing assignments.
+
+The final professor-readiness implementation and timing evidence are documented in [docs/professor-readiness.md](docs/professor-readiness.md).
 
 ## Source control
 

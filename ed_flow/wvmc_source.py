@@ -38,6 +38,24 @@ def is_supported_wvmc_schema(source: RawSource) -> bool:
             and tables['Hourly_Staffing'].columns == STAFFING_COLUMNS)
 
 
+def supported_schema_error(source: RawSource) -> str:
+    """Return the first exact, actionable structural validation error."""
+    if source.file_type != 'xlsx':
+        return 'Use an XLSX workbook.'
+    tables = {table.name: table for table in source.tables}
+    for sheet in ('ED_Visits', 'Hourly_Staffing'):
+        if sheet not in tables:
+            return f'{sheet} sheet is missing.'
+    for sheet, required in (('ED_Visits', VISIT_COLUMNS), ('Hourly_Staffing', STAFFING_COLUMNS)):
+        actual = tables[sheet].columns
+        missing = [column for column in required if column not in actual]
+        if missing:
+            return f'{missing[0]} column is missing from {sheet}.'
+        if actual != required:
+            return f'{sheet} columns must match the supported WVMC order and contain no additional columns.'
+    return ''
+
+
 def load_wvmc_source() -> RawSource:
     source = ingest(WORKBOOK_PATH.read_bytes(), WORKBOOK_PATH.name)
     if not is_wvmc_source(source):

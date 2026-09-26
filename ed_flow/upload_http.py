@@ -10,7 +10,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 from ed_flow.ingestion import IngestionError, MAX_BYTES, ingest
 from ed_flow.validation import validate_table
-from ed_flow.wvmc_source import is_supported_wvmc_schema, visit_mapping, staffing_view
+from ed_flow.wvmc_source import supported_schema_error, visit_mapping, staffing_view
 
 
 def _memory_mb():
@@ -55,19 +55,35 @@ def register_upload_route(server, store, owner_id):
                 with jobs_lock:
                     job['detail'] = f'{sheet}: {rows:,} rows read'
             source = ingest(raw, job['filename'], progress=reading)
-            if not is_supported_wvmc_schema(source):
-                raise IngestionError('Unsupported V1 structure. Use an XLSX with WVMC-format ED_Visits and Hourly_Staffing sheets.')
+            schema_error = supported_schema_error(source)
+            if schema_error:
+                raise IngestionError(schema_error)
             visits, mapping = visit_mapping(source)
             stage('Validating ED_Visits', f'{visits.row_count:,} raw rows')
             report = validate_table(source, visits, mapping)
             duplicates = report.exact_duplicates.excess_rows
+            arrival_quality = report.field('arrival_datetime')
+            if arrival_quality and arrival_quality.malformed_rows:
+                raise IngestionError(
+                    f'Required timestamp field arrival_datetime could not be parsed in '
+                    f'{len(arrival_quality.malformed_rows):,} row(s); first source row: '
+                    f'{arrival_quality.malformed_rows[0]}.')
+            chronology = set().union(*(set(report.mask(key).chronology_issue_rows) for key in (
+                'triage', 'provider_wait', 'los', 'disposition_decision', 'boarding')))
+            summary = (
+                ('raw_visit_rows', visits.row_count), ('staffing_rows', 0),
+                ('exact_duplicates', duplicates), ('unique_visits', visits.row_count - duplicates),
+                ('chronology_findings', len(chronology)),
+            )
             del report
             stage('Validating Hourly_Staffing')
             capacity_source, capacity_table, capacity_mapping = staffing_view(source)
             capacity_report = validate_table(capacity_source, capacity_table, capacity_mapping)
             staffing_duplicates = capacity_report.staffing_keys.duplicates.excess_rows
             del capacity_report, capacity_source
-            token = store.put(owner, source)
+            summary = tuple((key, capacity_table.row_count if key == 'staffing_rows' else value)
+                            for key, value in summary)
+            token = store.put(owner, source, summary)
             store.save_mapping(owner, token, mapping)
             state = store.get(owner, token)
             store.save_validation(owner, token, state.mappings)

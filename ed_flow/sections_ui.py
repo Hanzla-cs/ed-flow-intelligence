@@ -15,6 +15,7 @@ from ed_flow.staffing import hour_start
 def _heading(title, snapshot, purpose):
     return html.Div([html.Div([html.P('ED FLOW INTELLIGENCE', className='eyebrow'),
         html.H1(title), html.P(purpose, className='subtitle'),
+        html.A('View methodology', href='#', className='methodology-link') if title != 'Methodology' else None,
         html.P(f'{snapshot.filename} · {snapshot.profile_version}', className='investigation-intro')])], className='page-heading')
 
 
@@ -141,9 +142,10 @@ def _capacity(snapshot):
         style(f); f.update_layout(height=315, margin=dict(l=60,r=25,t=20,b=75))
         f.update_xaxes(title_text='Arrivals per on-duty provider · WVMC bands')
         f.update_yaxes(title_text='Median door-to-provider minutes', rangemode='tozero')
-        output.append(_chart('How does provider load align with waiting?',
+        output.append(_chart('How does provider load align with waiting? ⓘ',
             f'{sum(map(len,waits.values())):,} visits with valid waits and matched positive provider counts.', f,
-            'This observed association does not establish causation or provider productivity.'))
+            'Provider Load means arrivals during the hour divided by recorded providers on duty. '
+            'This is not individual provider caseload or utilization. This observed association does not establish causation.'))
     scheduled, actual = defaultdict(list), defaultdict(list)
     for key, cap in data.capacity.items():
         s, a = cap.get('rn_scheduled'), cap.get('rn_actual')

@@ -1,6 +1,7 @@
 """Public V1 path: upload, validate, run, navigate, replace source."""
 from datetime import datetime, timedelta
 from io import BytesIO
+from time import sleep
 
 from openpyxl import Workbook
 
@@ -37,8 +38,17 @@ def owner(client):
 
 def upload(client, content, name):
     response = client.post('/api/upload', data={'file': (BytesIO(content), name)})
-    assert response.status_code == 200, response.get_data(as_text=True)
-    return response.get_json()['token']
+    assert response.status_code == 202, response.get_data(as_text=True)
+    job_id = response.get_json()['job_id']
+    for _ in range(1200):
+        status = client.get(f'/api/upload/{job_id}')
+        body = status.get_json()
+        if body.get('state') == 'ready':
+            return body['token']
+        if not status.is_json or not status.status_code == 200 or body.get('state') == 'error':
+            raise AssertionError(body)
+        sleep(.05)
+    raise AssertionError('Upload processing did not finish within 60 seconds.')
 
 
 def validate(client, token):
@@ -114,11 +124,9 @@ def test_upload_first_wvmc_analysis_and_all_sections():
         pending_status = invoke(client, 'upload-validation-status.children', {
             ('source-token','data'): token, ('validation-revision','data'): 0,
         }, changed='source-token.data')
-        assert 'Validation status: pending' in str(pending_status)
+        assert 'Validation status: validated' in str(pending_status)
         assert overview(client, token, 0)['kpi-grid']['children'] == []
-        assert ready(client, token)['run-analysis']['disabled'] is True
-        assert 'Validate the current source before analysis.' in str(run(client, token))
-        assert STORE.get(owner(client), token).analysis is None
+        assert ready(client, token)['run-analysis']['disabled'] is False
         validated = validate(client, token)
         assert 'Validated 36,119 visit rows and 8,760 hourly staffing rows' in str(validated)
         validated_status = invoke(client, 'upload-validation-status.children', {
@@ -127,9 +135,14 @@ def test_upload_first_wvmc_analysis_and_all_sections():
         assert 'Validation status: validated' in str(validated_status)
         assert ready(client, token)['run-analysis']['disabled'] is False
         revision = run(client, token)['analysis-revision']['data']
+        progress = client.get('/api/analysis/status').get_json()
+        assert progress['state'] == 'ready'
+        assert progress['history'] == ['Validation complete', 'Processing source complete',
+                                       'Calculating metrics complete', 'Building analysis complete']
         view = overview(client, token, revision)
         assert [card_value(view, i) for i in range(5)] == ['36,011', '98.66', '8.9', '34.0', '208.4']
         assert '2.646' in str(view['kpi-grid']) and '21.330' in str(view['kpi-grid'])
+        assert 'application session timestamp (UTC)' in str(view['overview-analysis-status'])
         assert 'WVMC Synthetic Demo' not in str(view)
         assert 'Illustrative fixture' not in str(view)
         for page in ('nav-flow', 'nav-capacity', 'nav-lwbs', 'nav-methodology'):
@@ -157,7 +170,7 @@ def test_new_same_schema_upload_replaces_prior_results():
         second = upload(client, variant_workbook(), 'another_synthetic_ed.xlsx')
         assert STORE.get(owner(client), first) is None
         assert overview(client, second, 0)['kpi-grid']['children'] == []
-        assert ready(client, second)['run-analysis']['disabled'] is True
+        assert ready(client, second)['run-analysis']['disabled'] is False
         assert 'Validated 2 visit rows' in str(validate(client, second))
         second_revision = run(client, second)['analysis-revision']['data']
         view = overview(client, second, second_revision)
@@ -182,8 +195,14 @@ def test_unsupported_and_malformed_uploads_fail_without_stale_analysis():
         unsupported = client.post('/api/upload', data={'file': (
             BytesIO(b'visit_id,arrival_datetime\nA,2025-01-01\n'), 'unrelated.csv')})
         assert unsupported.status_code == 400
-        assert 'Unsupported V1 structure' in unsupported.get_json()['error']
+        assert 'WVMC-format XLSX' in unsupported.get_json()['error']
         malformed = client.post('/api/upload', data={'file': (BytesIO(b'not an XLSX file'), 'broken.xlsx')})
-        assert malformed.status_code == 400
-        assert 'Could not read this XLSX' in malformed.get_json()['error']
+        assert malformed.status_code == 202
+        job_id = malformed.get_json()['job_id']
+        for _ in range(100):
+            failed = client.get(f'/api/upload/{job_id}').get_json()
+            if failed.get('state') == 'error':
+                break
+            sleep(.02)
+        assert 'Could not read this XLSX' in failed['error']
         assert ready(client, None)['run-analysis']['disabled'] is True

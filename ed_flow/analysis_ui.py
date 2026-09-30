@@ -1,6 +1,7 @@
 """Browser controls for running, retaining, resetting, and displaying analysis."""
 from dash import Input, Output, State, ctx, html, no_update
-import logging
+import os
+from time import monotonic
 
 from ed_flow.analysis import run_analysis
 from ed_flow.analysis_progress import begin, advance, finish, fail
@@ -33,7 +34,25 @@ def _reason(state, selected):
             'Confirm an ED visits table and its field meanings to enable analysis.')
 
 
-def register_analysis_callbacks(app):
+def _memory_mb():
+    try:
+        with open('/proc/self/statm', encoding='ascii') as status:
+            return round(int(status.read().split()[1]) * os.sysconf('SC_PAGE_SIZE') / 1048576, 1)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def _peak_memory_mb():
+    try:
+        import resource
+        return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
+    except (ImportError, OSError):
+        return None
+
+
+def register_analysis_callbacks(app, workload_lock):
+    logger = app.server.logger
+
     @app.callback(Output('analysis-message', 'children', allow_duplicate=True),
                   Output('quality-analysis-message', 'children', allow_duplicate=True),
                   Output('validation-message', 'children', allow_duplicate=True),
@@ -70,6 +89,8 @@ def register_analysis_callbacks(app):
             return no_update, 'Session expired. Load a source again.', 'Session expired. Load a source again.'
         if not state.validated_mappings or state.validated_mappings != state.mappings:
             return no_update, 'Validate the current source before analysis.', 'Validate the current source before analysis.'
+        acquired = False
+        started = monotonic()
         try:
             if ctx.triggered_id == 'reset-analysis':
                 STORE.reset_analysis(owner_id(), token)
@@ -79,22 +100,40 @@ def register_analysis_callbacks(app):
                 mapping = _mapping_for(state, selected)
                 if mapping is None:
                     return no_update, 'Confirm an ED visits table first.', 'Confirm an ED visits table first.'
+                if not workload_lock.acquire(blocking=False):
+                    message = 'Workbook processing or analysis is already running. Wait for it to finish, then retry.'
+                    return no_update, message, message
+                acquired = True
                 table = next(table for table in state.source.tables if table.name == mapping.table_name)
                 owner = owner_id()
                 begin(owner)
+                logger.info('analysis stage=Starting seconds=%.1f rss_mb=%s peak_mb=%s pid=%d',
+                            monotonic() - started, _memory_mb(), _peak_memory_mb(), os.getpid())
+
+                def report(completed, stage, detail):
+                    advance(owner, completed, stage, detail)
+                    logger.info('analysis stage=%s seconds=%.1f rss_mb=%s peak_mb=%s pid=%d',
+                                completed, monotonic() - started, _memory_mb(),
+                                _peak_memory_mb(), os.getpid())
+
                 snapshot = run_analysis(state.source, table, mapping,
-                    progress=lambda completed, stage, detail: advance(owner, completed, stage, detail))
+                    progress=report)
                 STORE.save_analysis(owner_id(), token, snapshot, state.mappings)
                 finish(owner)
+                logger.info('analysis stage=Ready seconds=%.1f rss_mb=%s peak_mb=%s pid=%d',
+                            monotonic() - started, _memory_mb(), _peak_memory_mb(), os.getpid())
                 message = f'Analysis complete for {state.source.original_filename}. Command Center now shows calculated operating conditions.'
         except (ValueError, StopIteration) as exc:
             message = str(exc) if isinstance(exc, ValueError) else 'The selected table is no longer available.'
             fail(owner_id(), message)
             return no_update, message, message
         except Exception:
-            logging.getLogger(__name__).exception('Analysis failed for current uploaded workbook')
+            logger.exception('Analysis failed for current uploaded workbook')
             fail(owner_id(), 'The server could not complete this analysis.')
             return no_update, 'Analysis failed on the server. Retry once; if it repeats, reload and upload the workbook again.', 'Analysis failed on the server. Retry once; if it repeats, reload and upload the workbook again.'
+        finally:
+            if acquired:
+                workload_lock.release()
         return (revision or 0) + 1, message, message
 
     @app.callback(

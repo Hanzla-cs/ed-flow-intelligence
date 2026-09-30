@@ -76,6 +76,9 @@ def test_real_multimegabyte_workbook_upload_and_inspection():
             {'id': 'source-token', 'property': 'data', 'value': token}])
         assert 'Upload an ED operational dataset to begin analysis.' in denied.get_data(as_text=True)
         assert WORKBOOK_PATH.name not in denied.get_data(as_text=True)
+        capacity = upload(outsider, b'not read because capacity is checked first', 'other.xlsx')
+        assert capacity.status_code == 409
+        assert 'another workbook session' in capacity.get_json()['error']
         STORE.clear(owner(client))
 
 

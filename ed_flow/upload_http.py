@@ -29,11 +29,10 @@ def _peak_memory_mb():
         return None
 
 
-def register_upload_route(server, store, owner_id):
+def register_upload_route(server, store, owner_id, workload_lock):
     server.logger.setLevel(logging.INFO)
     # One workbook processor keeps concurrent XML parses from exhausting the free
     # instance. Only small status records are retained here; sources use STORE.
-    processor = Lock()
     jobs_lock = Lock()
     jobs = {}
 
@@ -105,7 +104,7 @@ def register_upload_route(server, store, owner_id):
             server.logger.exception('workbook failed reference=%s seconds=%.1f rss_mb=%s peak_mb=%s',
                 job['id'], monotonic() - job['started'], _memory_mb(), _peak_memory_mb())
         finally:
-            processor.release()
+            workload_lock.release()
 
     @server.errorhandler(RequestEntityTooLarge)
     def upload_too_large(error):
@@ -116,10 +115,14 @@ def register_upload_route(server, store, owner_id):
     @server.post('/api/upload')
     def upload_workbook():
         owner = owner_id()
-        if not processor.acquire(blocking=False):
-            return jsonify(error='A workbook is already being processed. Please wait for it to finish, then retry.'), 409
+        if not workload_lock.acquire(blocking=False):
+            return jsonify(error='Workbook processing or analysis is already running. Please wait for it to finish, then retry.'), 409
         started = False
         try:
+            if not store.can_accept(owner):
+                return jsonify(error=(
+                    'The public demo is currently holding another workbook session. '
+                    'Try again after that session is cleared or expires.')), 409
             uploaded = request.files.get('file')
             if uploaded is None:
                 return jsonify(error='Select an XLSX workbook and try again.'), 400
@@ -142,7 +145,7 @@ def register_upload_route(server, store, owner_id):
             return jsonify(job_id=job['id'], filename=filename, size_bytes=len(raw)), 202
         finally:
             if not started:
-                processor.release()
+                workload_lock.release()
 
     @server.get('/api/upload/<job_id>')
     def upload_status(job_id):

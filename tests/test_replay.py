@@ -10,6 +10,7 @@ from ed_flow.replay import conditions
 from ed_flow.wvmc_source import VISIT_COLUMNS, STAFFING_COLUMNS, visit_mapping
 from tests.test_analysis_integration import invoke, upload, validate, run
 from app import app
+from ed_flow.input_ui import STORE
 
 
 def replay_workbook(duplicate_staffing=False, zero_provider=False):
@@ -111,3 +112,5 @@ def test_replay_callback_next_previous_and_source_replacement():
         assert nav['data-workspace']['style'] == {'display':'none'}
         view = invoke(client, '..replay-date.date...', values, changed='replay-hour.value')
         assert 'Provider Capacity Pressure' not in str(view)
+        with client.session_transaction() as cookie:
+            STORE.clear(cookie['input_owner'])

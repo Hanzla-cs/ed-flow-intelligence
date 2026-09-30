@@ -1,6 +1,7 @@
 """ED Flow browser shell. Analytical values come only from saved MetricResults."""
 import os
 import secrets
+from threading import Lock
 from dash import Dash, html
 from ed_flow.input_ui import input_layout, owner_id, register_callbacks
 from ed_flow.quality_ui import quality_layout, register_quality_callbacks
@@ -12,6 +13,7 @@ from ed_flow.analysis_progress import register_analysis_progress_route
 
 app = Dash(__name__, title='ED Flow Intelligence | Command Center', update_title=None)
 server = app.server
+WORKLOAD_LOCK = Lock()
 server.secret_key = secrets.token_hex(32)
 server.config.update(MAX_CONTENT_LENGTH=29 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,
                      SESSION_COOKIE_SAMESITE='Strict',
@@ -65,9 +67,9 @@ app.layout = html.Div([
 ], className='app-shell')
 register_callbacks(app)
 register_quality_callbacks(app)
-register_analysis_callbacks(app)
+register_analysis_callbacks(app, WORKLOAD_LOCK)
 register_command_callbacks(app)
-register_upload_route(server, STORE, owner_id)
+register_upload_route(server, STORE, owner_id, WORKLOAD_LOCK)
 register_analysis_progress_route(server, owner_id)
 
 if __name__ == '__main__':

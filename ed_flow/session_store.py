@@ -50,6 +50,12 @@ class SessionStore:
         with self._lock:
             self._purge()
 
+    def can_accept(self, owner):
+        """Return whether this owner can create or replace a retained session."""
+        with self._lock:
+            self._purge()
+            return owner in self._items or len(self._items) < self.max_sessions
+
     def get(self, owner, token):
         with self._lock:
             self._purge()

@@ -14,7 +14,9 @@ from ed_flow.validation import validate_table
 from ed_flow.wvmc_source import (is_supported_wvmc_schema, staffing_view, visit_mapping,
                                  VISIT_COLUMNS, STAFFING_COLUMNS)
 
-STORE = SessionStore()
+# A validated WVMC workbook retains the source tables and validation report.
+# The public 512 MiB instance has safe headroom for one such session at a time.
+STORE = SessionStore(max_sessions=1)
 ROLE_LABELS = {'visits':'ED visits', 'capacity':'Hourly staffing / capacity', 'unknown':'Unknown / leave unresolved'}
 
 

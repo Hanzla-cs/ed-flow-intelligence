@@ -33,7 +33,7 @@ app.layout = html.Div([
         html.Div([html.Div('∿', className='brand-mark'), html.Div([html.Strong('ED FLOW'), html.Span('INTELLIGENCE')])], className='brand'),
         html.Div('OPERATIONS WORKSPACE', className='nav-caption'),
         html.Nav([
-            html.Button([html.Span('▦', className='nav-icon'), 'Command Center', html.Span('01', className='nav-number')], id='overview-nav', disabled=True, className='nav-item'),
+            html.Button([html.Span('▦', className='nav-icon'), 'Command Center'], id='overview-nav', disabled=True, className='nav-item'),
             *[html.Button([html.Span(icon, className='nav-icon'), label], id='data-nav' if label == 'Data Quality' else 'nav-'+label.lower(), disabled=True, className='nav-item') for icon, label in [('⇄','Flow'), ('▤','Capacity'), ('↗','LWBS'), ('◇','Data Quality'), ('≡','Methodology')]],
         ], **{'aria-label':'Primary navigation'}),
         html.Small('Run analysis first to open the investigation pages.', id='nav-help', className='nav-caption'),

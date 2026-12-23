@@ -22,3 +22,6 @@
 .replay-limits {padding:20px;margin-top:24px;font-size:13px;line-height:1.7}
 @media(max-width:900px) {.command-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px) {.command-metrics {grid-template-columns:1fr}.replay-controls>div {width:100%}.replay-controls button {flex:1}.signal-card {padding:16px}}
+#replay-day-panel {margin:0 0 20px}
+#replay-day-panel .js-plotly-plot .bars .point {cursor:pointer}
+.actions #export-audit {border-color:#32645f;color:#c8e9e1}

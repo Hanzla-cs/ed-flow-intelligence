@@ -6,7 +6,8 @@ from statistics import median, mean
 from dash import dcc, html
 import plotly.graph_objects as go
 
-from ed_flow.charts import style
+from ed_flow.charts import interval_bar_figure, style, weekday_hour_figure
+from ed_flow.insights import WEEKDAYS
 from ed_flow.overview_ui import GRAPH_CONFIG, _result_card, _format_value
 from ed_flow.parsing import hourly_key
 from ed_flow.staffing import hour_start
@@ -49,6 +50,88 @@ def _chart(title, question, figure, interpretation):
 
 def _unavailable(reason):
     return _panel('Not calculable', html.P(reason))
+
+
+def _bounds(interval, digits=1, suffix=''):
+    if interval is None:
+        return 'not available'
+    return f'{float(interval.lower):,.{digits}f}–{float(interval.upper):,.{digits}f}{suffix}'
+
+
+def _table(headers, rows):
+    return html.Div(html.Table([html.Thead(html.Tr([html.Th(label) for label in headers])),
+        html.Tbody(rows)], className='inspection-table'), className='table-scroll')
+
+
+def _weekday_heatmap(snapshot):
+    matrix = snapshot.insights.weekday_hour if snapshot.insights else None
+    if matrix is None:
+        return []
+    chart = _chart('Which weekday hours carry the most demand?',
+        f'{sum(map(sum, matrix.counts)):,} eligible arrivals · source calendar {matrix.first_date} to {matrix.last_date}.',
+        weekday_hour_figure(matrix, WEEKDAYS),
+        'Each cell is total arrivals divided by the number of calendar dates of that weekday in the observed span. '
+        'The first and last dates may be partial. This describes demand; it is not a staffing requirement.')
+    chart.children[2].style = {'height': '340px', 'minHeight': '340px'}
+    return [chart]
+
+
+def _esi(snapshot):
+    groups = snapshot.insights.esi if snapshot.insights else None
+    if groups is None:
+        return []
+    rows = []
+    for row in groups.rows:
+        wait = row.wait
+        rate = (f'{100 * row.lwbs_numerator / row.lwbs_denominator:.2f}% ({_bounds(row.lwbs_interval, 2, "%")}) · '
+                f'{row.lwbs_numerator:,}/{row.lwbs_denominator:,}' if row.lwbs_denominator else 'Not calculable')
+        rows.append(html.Tr([html.Th(row.label, scope='row'), html.Td(f'{row.visits:,}'),
+            html.Td(f'{float(wait.median):,.1f} min ({_bounds(wait.interval)}) · n={wait.n:,}'
+                    if wait.median is not None else 'Not calculable'),
+            html.Td(rate),
+            html.Td(f'Limited interpretation: fewer than {groups.threshold} visits' if row.limited or wait.limited else '')]))
+    return [_panel('How do recorded ESI groups differ?',
+        html.P('Visits grouped by the recorded ESI code, exactly as it appears in the source. Parentheses show 95% intervals.'),
+        _table(('Recorded ESI code', 'Unique visits', 'Median door to provider', 'LWBS rate', 'Note'), rows),
+        html.P(f'{groups.unrecorded:,} unique visits have no valid recorded code and are not assigned to a group. '
+               'The source does not confirm the standard ESI range, so codes are not interpreted. Groups differ in many '
+               'unmeasured ways; these descriptive rows do not rank patients, set clinical priority, or establish causes.'))]
+
+
+def _bed_bands(snapshot):
+    bands = snapshot.insights.bed_bands if snapshot.insights else None
+    if bands is None:
+        return []
+    return [_chart('How does boarding align with inpatient bed availability?',
+        f'{bands.matched:,} of {bands.eligible:,} valid admitted boarding intervals matched a usable bed snapshot at the decision hour.',
+        interval_bar_figure(bands.rows, 'Inpatient beds available at the decision hour · WVMC bands',
+                            'Median decision-to-departure minutes'),
+        'Bars are medians; whiskers are 95% distribution-free intervals where the group is large enough. '
+        'The bed snapshot does not establish bed suitability. This observed association does not establish causation.')]
+
+
+def _uncertainty(snapshot):
+    measures = snapshot.insights.uncertainty if snapshot.insights else ()
+    if not measures:
+        return []
+    rows = []
+    for item in measures:
+        rate = item.unit == '%'
+        rows.append(html.Tr([html.Th(item.display_name, scope='row'),
+            html.Td(f'{float(item.value):,.3f}%' if rate else f'{float(item.value):,.1f} min'),
+            html.Td(_bounds(item.interval, 3, '%') if rate else _bounds(item.interval, 1, ' min')),
+            html.Td(f'{item.interval.method} · {100 * item.interval.coverage:.1f}% coverage'
+                    if item.interval else item.note),
+            html.Td('—' if item.p90 is None else f'{float(item.p90):,.1f} min'),
+            html.Td(f'{item.n:,}')]))
+    return [_panel('Statistical uncertainty',
+        html.P('How precisely does this workbook pin down each measure? Intervals treat the eligible visits as a sample '
+               'of the process that generated them.'),
+        _table(('Measure', 'Value', '95% interval', 'Method', '90th percentile', 'n'), rows),
+        html.P('Median intervals use exact binomial order statistics and assume no distribution shape; the stated coverage '
+               'is the achieved probability, never below 95%. Rate intervals use the Wilson score method. The 90th '
+               'percentile is the nearest-rank value. Intervals describe sampling variation only: they do not account '
+               'for excluded rows, unresolved time basis, or dependence between visits in the same busy hour.'))]
 
 
 def _arrival_hours(data):
@@ -113,7 +196,7 @@ def _flow(snapshot):
         f.update_yaxes(title_text='Median arrival-to-departure minutes')
         output.append(_chart('When is the ED stay longest?', f'{sum(map(len,los.values())):,} visits with valid arrival-to-departure timing.', f,
             'Length of stay is grouped by arrival hour; this is descriptive and does not identify a cause.'))
-    return output
+    return output + _weekday_heatmap(snapshot) + _esi(snapshot)
 
 
 def _capacity(snapshot):
@@ -167,6 +250,7 @@ def _capacity(snapshot):
         output.append(_chart('Does actual RN coverage match the schedule?',
             f'{sum(map(len,scheduled.values())):,} valid exact-hour staffing snapshots with both counts.', f,
             'A gap warrants coverage verification under local policy; these counts do not establish required staffing.'))
+    output.extend(_bed_bands(snapshot))
     return output or [_unavailable('No usable provider-load or RN staffing pair is available.')]
 
 
@@ -236,5 +320,6 @@ def render_section(snapshot, page):
                 html.P('Each metric has an independent population and exclusion count. Naive source timestamps are not converted.')),
             _panel('Metric populations', html.Div(html.Table([
                 html.Thead(html.Tr([html.Th(label) for label in ('Measure','Value','Population','Valid n','Excluded rows')])),
-                html.Tbody(rows)], className='inspection-table'), className='table-scroll'))]
+                html.Tbody(rows)], className='inspection-table'), className='table-scroll')),
+            *_uncertainty(snapshot)]
     return ''

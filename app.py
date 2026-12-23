@@ -2,7 +2,7 @@
 import os
 import secrets
 from threading import Lock
-from dash import Dash, html
+from dash import Dash, dcc, html
 from ed_flow.input_ui import input_layout, owner_id, register_callbacks
 from ed_flow.quality_ui import quality_layout, register_quality_callbacks
 from ed_flow.analysis_ui import register_analysis_callbacks
@@ -46,6 +46,9 @@ app.layout = html.Div([
                 html.Div([html.Label('DATASET', htmlFor='dataset'), html.Select([html.Option('No source selected', value='pending')], id='dataset', **{'aria-label':'Dataset'})], className='dataset-control'),
                 html.Div([html.Button('Analyze Another Dataset', id='open-data', title='Upload and validate another supported workbook'),
                           html.Button('Reset analysis', id='reset-analysis', style={'display':'none'}),
+                          html.Button('Export Audit Report', id='export-audit', style={'display':'none'},
+                                      title='Download a printable record of sources, mappings, populations and exclusions'),
+                          dcc.Download(id='audit-download'),
 ], className='actions'),
             ], className='toolbar'),
             command_layout(),

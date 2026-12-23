@@ -1,7 +1,7 @@
 """Small historical command center; all values use the current uploaded snapshot."""
 from datetime import datetime, timedelta
 from dash import Input, Output, State, ctx, dcc, html, no_update
-from ed_flow.charts import day_timeline_figure
+from ed_flow.charts import SERIES, day_timeline_figure
 from ed_flow.insights import day_timeline
 from ed_flow.audit_report import audit_filename, build_audit_html
 from ed_flow.input_ui import STORE, owner_id
@@ -11,9 +11,9 @@ from ed_flow.replay import conditions
 def command_layout():
     return html.Section([
         html.Div([
-            html.Div([html.Label('Notable periods · longest rule-met periods', htmlFor='replay-notable'),
+            html.Div([html.Label('Notable periods · longest per rule', htmlFor='replay-notable'),
                       dcc.Dropdown(id='replay-notable', options=[], value=None, clearable=True,
-                                   placeholder='Select a period (up to 8 per rule)')]),
+                                   placeholder='Select a period')]),
             html.Div([html.Label('Historical date', htmlFor='replay-date'),
                       dcc.DatePickerSingle(id='replay-date', display_format='YYYY-MM-DD')]),
             html.Div([html.Label('Hour (source time)', htmlFor='replay-hour'),
@@ -23,6 +23,10 @@ def command_layout():
             html.Button('Next Hour', id='replay-next', disabled=True),
         ], className='replay-controls panel'),
         html.Section([html.H2('Day at a glance'), html.P(id='replay-day-caption'),
+            html.Div([html.Span([html.I(className='bar', style={'background':'#2aa99f'}), 'Arrivals in hour']),
+                      *[html.Span([html.I(style={'background':color}), name]) for _, name, color in SERIES],
+                      html.Span([html.I(className='diamond', style={'background':'#e1ad5d'}), 'Signal rule met'])],
+                     className='day-legend', **{'aria-hidden':'true'}),
             dcc.Graph(id='replay-day-chart', responsive=True,
                       config=dict(displayModeBar=False, responsive=True, scrollZoom=False),
                       style={'height':'300px', 'minHeight':'300px'})],

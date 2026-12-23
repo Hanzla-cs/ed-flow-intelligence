@@ -7,7 +7,8 @@ def style(figure):
     figure.update_layout(template='plotly_dark', paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)',
         font=dict(family='Segoe UI, Arial, sans-serif', size=11, color='#91a4bb'),
         margin=dict(l=48, r=45, t=20, b=50), height=285,
-        hoverlabel=dict(bgcolor='#1c2c40', font_size=12), showlegend=False, dragmode=False)
+        hoverlabel=dict(bgcolor='#1c2c40', font_size=12), showlegend=False, dragmode=False,
+        clickmode='none')  # charts are read-only unless a caller opts in; no pointer cursor on marks
     figure.update_xaxes(showgrid=False, zeroline=False, fixedrange=True, linecolor='#263448', tickfont_size=10)
     figure.update_yaxes(gridcolor='#223045', zeroline=False, fixedrange=True, tickfont_size=10)
     return figure
@@ -93,9 +94,8 @@ def day_timeline_figure(points, selected_hour):
     style(fig)
     fig.add_vrect(x0=selected_hour - .5, x1=selected_hour + .5, fillcolor='#7fe3d6',
                   opacity=.09, line_width=0, layer='below')
-    fig.update_layout(height=300, showlegend=True, bargap=.35, hovermode='closest',
-        legend=dict(orientation='h', y=1.18, x=0, font_size=11),
-        margin=dict(l=48, r=20, t=44, b=48), yaxis=dict(range=[0, peak * 1.22]))
+    fig.update_layout(height=300, bargap=.35, hovermode='closest', clickmode='event',
+        margin=dict(l=48, r=20, t=16, b=48), yaxis=dict(range=[0, peak * 1.22]))
     fig.update_xaxes(range=[-.6, 23.6], tickvals=list(range(0, 24, 2)),
                      ticktext=[f'{h:02d}:00' for h in range(0, 24, 2)],
                      title=dict(text='Hour of day · source clock · select an hour to open it', font_size=10))

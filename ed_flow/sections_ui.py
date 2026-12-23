@@ -41,8 +41,10 @@ def _line(x, y, *, color='#54c8bd', name='', customdata=None, hover=None):
     return fig
 
 
-def _chart(title, question, figure, interpretation):
-    return html.Section([html.H2(title), html.P(question),
+def _chart(title, question, figure, interpretation, info=None):
+    heading = html.H2([title, html.Abbr('i', title=info, className='metric-info', tabIndex=0,
+                                        **{'aria-label': info})] if info else title)
+    return html.Section([heading, html.P(question),
         dcc.Graph(figure=figure, config=GRAPH_CONFIG, responsive=True,
                   style={'height': '315px', 'minHeight': '315px'}),
         html.P(interpretation)], className='panel investigation-chart')
@@ -225,10 +227,11 @@ def _capacity(snapshot):
         style(f); f.update_layout(height=315, margin=dict(l=60,r=25,t=20,b=75))
         f.update_xaxes(title_text='Arrivals per on-duty provider · WVMC bands')
         f.update_yaxes(title_text='Median door-to-provider minutes', rangemode='tozero')
-        output.append(_chart('How does provider load align with waiting? ⓘ',
+        output.append(_chart('How does provider load align with waiting?',
             f'{sum(map(len,waits.values())):,} visits with valid waits and matched positive provider counts.', f,
             'Provider Load means arrivals during the hour divided by recorded providers on duty. '
-            'This is not individual provider caseload or utilization. This observed association does not establish causation.'))
+            'This is not individual provider caseload or utilization. This observed association does not establish causation.',
+            info='Provider load = arrivals during the hour ÷ recorded providers on duty in that hour.'))
     scheduled, actual = defaultdict(list), defaultdict(list)
     for key, cap in data.capacity.items():
         s, a = cap.get('rn_scheduled'), cap.get('rn_actual')

@@ -27,7 +27,8 @@ def badge(text, kind=''):
 def metric(item):
     return html.Article([
         html.Div([html.Span(item['label']),
-                  html.Abbr('i', title=item['definition'], className='metric-info') if item.get('definition') else None],
+                  html.Abbr('i', title=item['definition'], className='metric-info', tabIndex=0,
+                            **{'aria-label': item['definition']}) if item.get('definition') else None],
                  className='metric-label'),
         html.Div([html.Strong(item['value']), html.Span(item['unit'])], className='metric-value'),
         html.P(item['context'], className='denominator'),

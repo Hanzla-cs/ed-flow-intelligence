@@ -13,6 +13,8 @@ from ed_flow.analysis_progress import register_analysis_progress_route
 
 app = Dash(__name__, title='ED Flow Intelligence | Command Center', update_title=None)
 server = app.server
+# Declare the document language for assistive technology.
+app.index_string = app.index_string.replace('<html>', '<html lang="en">')
 WORKLOAD_LOCK = Lock()
 server.secret_key = secrets.token_hex(32)
 server.config.update(MAX_CONTENT_LENGTH=29 * 1024 * 1024, SESSION_COOKIE_HTTPONLY=True,

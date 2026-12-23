@@ -1,0 +1,95 @@
+/* UI audit refinements. Loaded last; adjusts legibility, control consistency and overlays
+   without changing the approved layout or palette. */
+
+/* 1. Text floor: nothing readable below 11px. */
+.brand span,.nav-caption,.sidebar-status,.eyebrow,.badge,.dataset-control label,.metric-note,
+.section-index,.legend,.observation-footer,footer,.quality-card small,.nav-number,.soon,
+.sidebar-bottom small,.facility small,.topbar-right,.avatar,.denominator,.chart-header p,
+.chart-caption p,.observation-number,.observation p,.status-row,.status-row strong,.status-next,
+.preview-notice,.metric-label,.metric-value>span,.source-metadata dt,.inspection-table th,
+.inspection-table .badge{font-size:11px}
+.brand span{letter-spacing:2px}.nav-caption{letter-spacing:1.2px}.eyebrow{letter-spacing:1.6px}
+button,select{font-size:12px}
+.methodology-link{display:inline-block;padding:6px 0}
+
+/* 2. Command Center controls: one typeface, one size, one height. */
+.replay-controls.panel{overflow:visible;position:relative;z-index:20;align-items:flex-end}
+.replay-controls>div{min-width:170px}
+.replay-controls>div:first-child{flex:1 1 300px;max-width:420px}
+.replay-controls label{font-size:12px;letter-spacing:0;white-space:nowrap}
+.replay-controls,.replay-controls input,.replay-controls .Select,.replay-controls button{font-family:inherit;font-size:14px}
+.replay-controls button{height:42px;min-height:42px;padding:0 18px;font-size:13px}
+.replay-controls .Select-control{height:42px;border-radius:6px;background:#172332;border:1px solid #34455b;box-shadow:none;cursor:pointer}
+.replay-controls .Select-placeholder,.replay-controls .Select--single>.Select-control .Select-value{line-height:40px;padding-left:12px;padding-right:34px;color:#9fb1c5}
+.replay-controls .Select-input{height:40px;padding-left:12px}
+.replay-controls .Select-input>input{color:#edf5ff;padding:10px 0;line-height:20px}
+.replay-controls .Select-arrow{border-top-color:#9fb1c5}
+.replay-controls .Select-clear-zone{color:#9fb1c5}
+.replay-controls .is-focused:not(.is-open)>.Select-control,.replay-controls .is-open>.Select-control{border-color:#54c8bd;background:#172332;box-shadow:0 0 0 1px #54c8bd}
+.replay-controls .Select-menu-outer{z-index:60;margin-top:4px;background:#172332;border:1px solid #34455b;border-radius:6px;box-shadow:0 14px 32px rgba(0,0,0,.5);max-height:300px;overflow:hidden}
+.replay-controls .Select-menu{max-height:298px}
+.replay-controls .Select-option,.replay-controls .VirtualizedSelectOption{background:#172332;color:#d5e1ee;font-size:13px;padding:0 12px;cursor:pointer}
+.replay-controls .Select-option.is-focused,.replay-controls .VirtualizedSelectFocusedOption{background:#21364a;color:#fff}
+.replay-controls .Select-option.is-selected,.replay-controls .VirtualizedSelectSelectedOption{background:#1d4a4c;color:#dffaf5;font-weight:600}
+.replay-controls .Select-noresults{color:#9fb1c5;padding:10px 12px}
+.replay-controls .SingleDatePicker{display:block}
+.replay-controls .SingleDatePickerInput{display:block;height:42px;box-sizing:border-box;border-radius:6px;overflow:hidden}
+.replay-controls .DateInput{width:100%;min-width:150px;background:transparent}
+.replay-controls .DateInput_input{height:40px;line-height:40px;padding:0 12px;border:0;font-family:inherit;font-size:14px;font-weight:400;letter-spacing:0;width:100%;box-sizing:border-box}
+.replay-controls .DateInput_input__focused{box-shadow:inset 0 -2px 0 #54c8bd}
+.replay-controls .DateInput_fang{display:none}
+.replay-controls .SingleDatePicker_picker{z-index:60;top:48px!important;background:transparent}
+.replay-controls .DayPicker,.replay-controls .DayPicker__withBorder{background:#172332;border:1px solid #34455b;border-radius:8px;box-shadow:0 14px 32px rgba(0,0,0,.5)}
+.replay-controls .DayPicker>div>div,.replay-controls .CalendarMonthGrid,.replay-controls .CalendarMonth,.replay-controls .DayPicker_transitionContainer{background:#172332}
+.replay-controls .CalendarMonth_caption{color:#e6f0fa;font-size:14px}
+.replay-controls .DayPicker_weekHeader{color:#9fb1c5}
+.replay-controls .DayPickerNavigation_button__default{background:#1f2f42;border-color:#34455b}
+.replay-controls .DayPickerNavigation_svg__horizontal{fill:#c5d3e2}
+.replay-controls .CalendarDay__default{background:#172332;border-color:#26364a;color:#d5e1ee}
+.replay-controls .CalendarDay__default:hover{background:#21364a;border-color:#34455b;color:#fff}
+.replay-controls .CalendarDay__selected,.replay-controls .CalendarDay__selected:hover{background:#2aa99f;border-color:#2aa99f;color:#06131c;font-weight:600}
+.replay-controls .CalendarDay__blocked_out_of_range,.replay-controls .CalendarDay__blocked_out_of_range:hover{background:#131d2a;color:#5d6e82;border-color:#222f40}
+.replay-controls .DayPickerKeyboardShortcuts_show__bottomRight{display:none}
+
+/* 3. Day at a glance legend lives in HTML so it wraps instead of covering the plot. */
+.day-legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0 2px;font-size:12px;color:#b6c6d8}
+.day-legend span{display:inline-flex;align-items:center;gap:7px}
+.day-legend i{display:inline-block;width:16px;height:3px;border-radius:2px}
+.day-legend i.bar{width:11px;height:11px}
+.day-legend i.diamond{width:8px;height:8px;border-radius:0;transform:rotate(45deg)}
+
+/* 4. Headings that Command Center sets below the body size. */
+#replay-content>h2{font-size:17px;margin:8px 0 6px}
+
+/* 5. Narrow screens. */
+.section-body p,.panel-title h2,.investigation-intro,.page-heading p{overflow-wrap:anywhere}
+@media(max-width:900px){.input-actions,.actions{flex-wrap:wrap}}
+@media(max-width:600px){
+  .replay-controls>div,.replay-controls>div:first-child{flex:1 1 100%;max-width:none}
+  .replay-controls button{flex:1}
+  nav{scrollbar-width:thin}
+}
+.replay-controls .SingleDatePicker>div,.replay-controls .DateInput{display:block}
+.replay-controls>div{display:flex;flex-direction:column;justify-content:flex-end}
+.replay-controls>div>label{margin-bottom:8px}
+@media(max-width:900px){.retention-row{flex-wrap:wrap}.retention-row .input-actions{flex:0 0 auto}.retention-row button{white-space:nowrap}}
+
+/* 6. Cursors state what an element does: pointer = activates, text = editable,
+   help = explanatory tooltip, not-allowed = disabled, default = static. */
+button,select,summary,a[href],.upload-trigger,[role="button"],
+.Select-control,.Select-arrow-zone,.Select-clear-zone,.Select-option,.VirtualizedSelectOption,
+.CalendarDay__default,.DayPickerNavigation_button{cursor:pointer}
+input[type="text"],input[type="search"],input:not([type]),textarea,.DateInput_input,.Select-input>input{cursor:text}
+input[type="checkbox"],input[type="radio"],input[type="file"]{cursor:pointer}
+button:disabled,select:disabled,input:disabled,.nav-item:disabled,.is-disabled .Select-control,
+.CalendarDay__blocked_out_of_range,.CalendarDay__blocked_out_of_range:hover{cursor:not-allowed}
+abbr[title],.metric-info{cursor:help}
+.badge,.eyebrow,.metric-card,.command-metric,.panel-title{cursor:default}
+
+/* 7. The (i) mark is a definition tooltip: hover or focus it. */
+.metric-info{font-style:normal;font-weight:600;vertical-align:middle;text-decoration:none}
+.metric-info:hover,.metric-info:focus-visible{border-color:#7fe3d6;color:#dffaf5;outline:2px solid #54c8bd;outline-offset:2px}
+h2 .metric-info{font-size:11px}
+/* Plotly shows a pointer over any hovered mark. Only the day chart responds to a click. */
+.js-plotly-plot .plotly .nsewdrag,.js-plotly-plot .plotly .cursor-pointer,.js-plotly-plot .plotly .cursor-crosshair{cursor:default!important}
+#replay-day-chart .js-plotly-plot .plotly .cursor-pointer{cursor:pointer!important}

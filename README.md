@@ -225,3 +225,20 @@ same validated populations and replay intervals. No value is imputed and no comp
   mapping, populations, exclusions by reason, denominators and intervals. It contains no source rows.
 
 `ed_flow/audit_report.py` builds the export; `tests/test_insights.py` covers the layer.
+
+### UI audit fixes on this branch
+
+A browser audit (every page at 1440, 820 and 390 px, axe accessibility checks, each dropdown opened)
+led to `assets/refinements.css` and small markup changes:
+
+- Command Center dropdown menus and the calendar were clipped by their panel; they now open fully, in the dark theme.
+- The replay controls share one typeface, size and 42 px height.
+- No readable text is below 11 px.
+- Cursors state behaviour: pointer on anything that activates, text on editable fields, help on
+  definition marks, not-allowed when disabled. Read-only charts no longer show a pointer.
+- The `(i)` marks are real definition tooltips, reachable by keyboard.
+- Data Quality lists only reviewable sheets, so README and Data_Dictionary are no longer offered as source tables.
+- The page declares its language, and dropdown and date inputs carry their label as an accessible name.
+- Horizontal overflow on tablet (Data input) and phone (Methodology) is gone.
+
+Known and not fixable here: Dash's dropdown component emits one ARIA role-nesting warning (`aria-required-parent`).

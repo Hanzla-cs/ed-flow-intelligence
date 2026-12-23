@@ -196,8 +196,11 @@ def _uncertainty(data, results):
 
 
 def _endpoints(intervals):
-    return (tuple(sorted(start for _, start, _ in intervals)),
-            tuple(sorted(end for _, _, end in intervals)))
+    # A zero-length interval is never present at any boundary. It must be left out:
+    # one ending exactly on a boundary would subtract its end without adding its start.
+    lasting = [(start, end) for _, start, end in intervals if start < end]
+    return (tuple(sorted(start for start, _ in lasting)),
+            tuple(sorted(end for _, end in lasting)))
 
 
 def build_timeline(replay):
@@ -207,7 +210,7 @@ def build_timeline(replay):
 
 
 def _present(endpoints, boundary):
-    # start < boundary < end. Zero-length intervals cancel, as in replay.conditions.
+    # start < boundary < end, as in replay.conditions.
     starts, ends = endpoints
     return bisect_left(starts, boundary) - bisect_right(ends, boundary)
 

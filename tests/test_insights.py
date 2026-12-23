@@ -2,6 +2,7 @@
 
 All workbooks here are explicitly synthetic and built in memory.
 """
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from io import BytesIO
@@ -15,7 +16,7 @@ from ed_flow.analysis import run_analysis
 from ed_flow.audit_report import audit_filename, build_audit_html
 from ed_flow.ingestion import ingest
 from ed_flow.input_ui import STORE
-from ed_flow.insights import (TIMING_METRICS, day_timeline, median_interval,
+from ed_flow.insights import (TIMING_METRICS, build_timeline, day_timeline, hour_point, median_interval,
                               nearest_rank, wilson_interval)
 from ed_flow.replay import conditions
 from ed_flow.sections_ui import render_section
@@ -96,6 +97,20 @@ def test_timeline_matches_replay_conditions_for_every_observed_hour():
             assert {key: point[key] for key in COUNTS + RULES} == {key: expected[key] for key in COUNTS + RULES}
             hour += timedelta(hours=1); seen += 1
         assert seen >= 4
+
+
+def test_zero_length_interval_on_an_hour_boundary_is_never_counted_negative():
+    """Equal timestamps are valid; such a visit is present at no boundary, not minus one."""
+    snapshot = replay_snapshot()
+    boundary = datetime(2025, 7, 1, 11)
+    instant = ((99, boundary, boundary),)
+    data = replace(snapshot.replay, active=instant, waiting=instant, boarding=instant)
+    index = build_timeline(data)
+    for hour in (datetime(2025, 7, 1, 10), boundary):  # boundary is the end of 10:00, start of 11:00
+        point, expected = hour_point(index, data, hour), conditions(data, hour)
+        assert {key: point[key] for key in COUNTS + RULES} == {key: expected[key] for key in COUNTS + RULES}
+        assert (point['active'], point['waiting'], point['boarding']) == (0, 0, 0)
+    assert not hour_point(index, data, datetime(2025, 7, 1, 10))['boarding_signal']  # zero beds that hour
 
 
 def test_hours_outside_the_observed_window_are_empty_not_zero():

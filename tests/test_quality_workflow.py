@@ -108,3 +108,26 @@ def test_quality_results_not_exposed_to_another_session():
         assert 'No source to validate' in response.get_data(as_text=True)
         assert source.sha256 not in response.get_data(as_text=True)
         STORE.clear(owner)
+
+
+def test_quality_table_picker_lists_only_reviewable_sheets():
+    """Notes and dictionary sheets are not offered, and never become the default."""
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from tests.test_analysis_integration import invoke, upload, validate
+    from tests.test_replay import replay_workbook
+    workbook = load_workbook(BytesIO(replay_workbook()))
+    notes = workbook.create_sheet('README', 0); notes.append(['About this synthetic workbook'])
+    workbook.create_sheet('Data_Dictionary').append(['column', 'meaning'])
+    buffer = BytesIO(); workbook.save(buffer)
+    with app.server.test_client() as client:
+        client.get('/')
+        token = upload(client, buffer.getvalue(), 'synthetic-with-notes.xlsx')
+        validate(client, token)
+        picker = invoke(client, '..quality-table.options...', {
+            ('source-token', 'data'): token, ('table-selector', 'value'): 'README',
+            ('quality-table', 'value'): 'README'}, changed='source-token.data')['quality-table']
+        assert [option['value'] for option in picker['options']] == ['ED_Visits']
+        assert picker['value'] == 'ED_Visits'
+        with client.session_transaction() as cookie:
+            STORE.clear(cookie['input_owner'])

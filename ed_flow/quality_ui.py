@@ -159,10 +159,16 @@ def register_quality_callbacks(app):
         state = STORE.get(owner_id(), token)
         if not state:
             return [], None
-        options = [{'label':t.name,'value':t.name} for t in state.source.tables]
-        confirmed = [m.table_name for m in state.mappings if m.confirmed]
-        names = [t.name for t in state.source.tables]
-        return options, selected if selected in names else current if current in names else (confirmed[0] if confirmed else names[0])
+        # Offer only sheets that can be reviewed: those with a confirmed or recognised
+        # visit/capacity role. Notes and dictionary sheets (README, Data_Dictionary) are
+        # not source tables. With no recognised sheet, list all so the role prompt can guide.
+        reviewable = [m.table_name for m in effective_mappings(state)]
+        names = [t.name for t in state.source.tables if t.name in reviewable] or [t.name for t in state.source.tables]
+        options = [{'label':name,'value':name} for name in names]
+        confirmed = [m.table_name for m in state.mappings if m.confirmed and m.table_name in names]
+        analyzed = state.analysis.table_name if state.analysis else None
+        preferred = (analyzed, selected, current, *confirmed, names[0])
+        return options, next(name for name in preferred if name in names)
 
     @app.callback(Output('quality-report','children'),Output('disposition-form','children'),
                   Output('disposition-panel','style'),Output('semantic-context','data'),

@@ -1,6 +1,9 @@
 """Small historical command center; all values use the current uploaded snapshot."""
 from datetime import datetime, timedelta
-from dash import Input, Output, State, ctx, dcc, html
+from dash import Input, Output, State, ctx, dcc, html, no_update
+from ed_flow.charts import SERIES, day_timeline_figure
+from ed_flow.insights import day_timeline
+from ed_flow.audit_report import audit_filename, build_audit_html
 from ed_flow.input_ui import STORE, owner_id
 from ed_flow.replay import conditions
 
@@ -8,9 +11,9 @@ from ed_flow.replay import conditions
 def command_layout():
     return html.Section([
         html.Div([
-            html.Div([html.Label('Notable periods · longest rule-met periods', htmlFor='replay-notable'),
+            html.Div([html.Label('Notable periods · longest per rule', htmlFor='replay-notable'),
                       dcc.Dropdown(id='replay-notable', options=[], value=None, clearable=True,
-                                   placeholder='Select a period (up to 8 per rule)')]),
+                                   placeholder='Select a period')]),
             html.Div([html.Label('Historical date', htmlFor='replay-date'),
                       dcc.DatePickerSingle(id='replay-date', display_format='YYYY-MM-DD')]),
             html.Div([html.Label('Hour (source time)', htmlFor='replay-hour'),
@@ -19,6 +22,15 @@ def command_layout():
             html.Button('Previous Hour', id='replay-previous', disabled=True),
             html.Button('Next Hour', id='replay-next', disabled=True),
         ], className='replay-controls panel'),
+        html.Section([html.H2('Day at a glance'), html.P(id='replay-day-caption'),
+            html.Div([html.Span([html.I(className='bar', style={'background':'#2aa99f'}), 'Arrivals in hour']),
+                      *[html.Span([html.I(style={'background':color}), name]) for _, name, color in SERIES],
+                      html.Span([html.I(className='diamond', style={'background':'#e1ad5d'}), 'Signal rule met'])],
+                     className='day-legend', **{'aria-hidden':'true'}),
+            dcc.Graph(id='replay-day-chart', responsive=True,
+                      config=dict(displayModeBar=False, responsive=True, scrollZoom=False),
+                      style={'height':'300px', 'minHeight':'300px'})],
+            id='replay-day-panel', className='panel investigation-chart', style={'display':'none'}),
         html.Div(id='replay-content', **{'aria-live':'polite'}),
     ], id='command-center')
 
@@ -108,6 +120,21 @@ def render_conditions(snapshot, selected):
             html.P(f'Source SHA-256: {snapshot.source_hash}')], className='panel replay-limits')]
 
 
+def day_view(snapshot, selected):
+    """Figure, panel style and caption for the selected source-calendar day."""
+    index = snapshot.insights.timeline if snapshot.insights else None
+    if index is None:
+        return no_update, {'display':'none'}, ''
+    points = day_timeline(index, snapshot.replay, selected.date())
+    met = sum(any(point[rule] for rule in ('provider_signal','rn_signal','boarding_signal'))
+              for point in points if point)
+    return (day_timeline_figure(points, selected.hour), {},
+            f'{selected:%A %Y-%m-%d} · arrivals in each hour, with reconstructed census, confirmed waiting and '
+            f'admitted boarding at each hour end. {met} of {sum(point is not None for point in points)} observed '
+            'hours meet at least one signal rule. Reconstructed counts are lower bounds; hours outside the workbook '
+            'window are left empty, not shown as zero.')
+
+
 def notable_options(data):
     names = {'provider_signal': 'Provider capacity pressure',
              'rn_signal': 'RN staffing mismatch',
@@ -127,17 +154,19 @@ def register_command_callbacks(app):
                   Output('replay-previous','disabled'), Output('replay-next','disabled'),
                   Output('replay-content','children'), Output('replay-notable','options'),
                   Output('replay-notable','value'),
+                  Output('replay-day-chart','figure'), Output('replay-day-panel','style'),
+                  Output('replay-day-caption','children'), Output('replay-day-chart','clickData'),
                   Input('source-token','data'), Input('analysis-revision','data'),
                   Input('mapping-revision','data'), Input('semantic-revision','data'),
                   Input('replay-date','date'), Input('replay-hour','value'),
                   Input('replay-previous','n_clicks'), Input('replay-next','n_clicks'),
-                  Input('replay-notable','value'))
-    def replay(token, revision, mapping, semantic, date, hour, previous, next_, notable):
+                  Input('replay-notable','value'), Input('replay-day-chart','clickData'))
+    def replay(token, revision, mapping, semantic, date, hour, previous, next_, notable, click=None):
         state = STORE.get(owner_id(), token)
         snapshot = state.analysis if state else None
         data = snapshot.replay if snapshot else None
         if data is None:
-            return None, None, None, 0, True, True, ('Historical replay is unavailable: no compatible source-local timeline.' if snapshot else []), [], None
+            return None, None, None, 0, True, True, ('Historical replay is unavailable: no compatible source-local timeline.' if snapshot else []), [], None, no_update, {'display':'none'}, '', None
         if ctx.triggered_id in ('source-token','analysis-revision','mapping-revision','semantic-revision') or not date:
             selected = data.first
         elif ctx.triggered_id == 'replay-notable' and notable in {option['value'] for option in notable_options(data)}:
@@ -145,7 +174,9 @@ def register_command_callbacks(app):
         else:
             try:
                 selected = datetime.fromisoformat(date[:10]).replace(hour=int(hour or 0))
-            except (ValueError, TypeError):
+                if ctx.triggered_id == 'replay-day-chart':
+                    selected = selected.replace(hour=int(click['points'][0]['x']))
+            except (ValueError, TypeError, KeyError, IndexError):
                 selected = data.first
             if ctx.triggered_id == 'replay-previous':
                 selected -= timedelta(hours=1)
@@ -155,4 +186,22 @@ def register_command_callbacks(app):
         options = notable_options(data)
         choice = notable if ctx.triggered_id == 'replay-notable' and notable in {option['value'] for option in options} else None
         return (selected.date().isoformat(), data.first.date().isoformat(), data.last.date().isoformat(),
-                selected.hour, selected == data.first, selected == data.last, render_conditions(snapshot, selected), options, choice)
+                selected.hour, selected == data.first, selected == data.last, render_conditions(snapshot, selected), options, choice,
+                *day_view(snapshot, selected), None)
+
+    @app.callback(Output('export-audit','style'),
+                  Input('source-token','data'), Input('analysis-revision','data'))
+    def export_ready(token, _):
+        state = STORE.get(owner_id(), token)
+        return {} if state and state.analysis else {'display':'none'}
+
+    @app.callback(Output('audit-download','data'), Input('export-audit','n_clicks'),
+                  State('source-token','data'), prevent_initial_call=True)
+    def export_audit(clicks, token):
+        state = STORE.get(owner_id(), token)
+        snapshot = state.analysis if state else None
+        if not clicks or snapshot is None:
+            return no_update
+        table = next((item for item in state.source.tables if item.name == snapshot.table_name), None)
+        return dict(content=build_audit_html(snapshot, table.columns if table else ()),
+                    filename=audit_filename(snapshot), type='text/html')

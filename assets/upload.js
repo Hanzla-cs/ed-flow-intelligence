@@ -109,3 +109,18 @@
     }
   });
 })();
+
+/* Give Dash dropdown and date inputs the accessible name of their visible label. */
+(function () {
+  function nameControls() {
+    document.querySelectorAll('label[for]').forEach(label => {
+      const host = document.getElementById(label.htmlFor);
+      if (!host || host.matches('input, select, textarea')) return;
+      const input = host.querySelector('input');
+      const text = label.textContent.trim();
+      if (input && input.getAttribute('aria-label') !== text) input.setAttribute('aria-label', text);
+    });
+  }
+  new MutationObserver(nameControls).observe(document.documentElement, {childList:true, subtree:true});
+  document.addEventListener('DOMContentLoaded', nameControls);
+})();

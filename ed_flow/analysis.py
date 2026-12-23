@@ -12,6 +12,7 @@ from ed_flow.validation import validate_table
 from ed_flow.wvmc_profile import WVMCProfile
 from ed_flow.wvmc_source import is_supported_wvmc_schema, staffing_view
 from ed_flow.replay import build_replay
+from ed_flow.insights import build_insights
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ class AnalysisSnapshot:
     staffing_audit: StaffingAudit | None = None
     replay: object = None
     completed_at_utc: str = ''
+    insights: object = None
 
     def result(self, metric_id):
         return next((item for item in self.results if item.metric_id == metric_id), None)
@@ -92,6 +94,7 @@ def run_analysis(source, table, mapping, profile=WVMCProfile(), progress=None):
 
     staffing_audit = None
     replay = None
+    joined = None
     if is_supported_wvmc_schema(source):
         capacity_source, capacity_table, capacity_mapping = staffing_view(source)
         capacity_report = validate_table(capacity_source, capacity_table, capacity_mapping)
@@ -106,4 +109,5 @@ def run_analysis(source, table, mapping, profile=WVMCProfile(), progress=None):
     return AnalysisSnapshot(source.sha256, source.run_id, source.original_filename,
         table.name, mapping, profile.version, results, arrivals, provider_waits,
         arrival_reason, wait_reason, staffing_audit, replay,
-        datetime.now(timezone.utc).isoformat(timespec='seconds'))
+        datetime.now(timezone.utc).isoformat(timespec='seconds'),
+        build_insights(dataset, results, replay, joined))

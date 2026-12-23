@@ -205,3 +205,40 @@ Browser acceptance: generate the six-row synthetic test workbook with
 `node tests/browser_replay.cjs`. Set `ED_FLOW_BASE_URL` to the public URL for deployed acceptance.
 This checks the original workbook, next/previous hour, all supporting pages, replacement with
 a different upload, all three signal evidence sections and mobile layout.
+
+## Insight layer (branch `feat/insight-layer`)
+
+`ed_flow/insights.py` adds a second, tested analytics layer calculated once per run from the
+same validated populations and replay intervals. No value is imputed and no composite score is produced.
+
+- **Day at a glance** (Command Center): the selected day's arrivals with reconstructed census,
+  waiting and boarding at each hour end, and markers on hours meeting a signal rule. Select a bar
+  to open that hour. Counts come from a bisect index that tests hold equal to `replay.conditions`.
+- **Weekday-by-hour demand** (Flow): arrivals divided by the calendar occurrences of each weekday.
+- **Recorded ESI groups** (Flow): volume, median provider wait and LWBS rate per recorded code,
+  with the profile's 30-visit small-cell flag. Codes are grouped as recorded, never interpreted.
+- **Boarding by bed availability** (Capacity): median decision-to-departure minutes by the
+  WVMC bed bands at the decision hour.
+- **Statistical uncertainty** (Methodology): exact distribution-free 95% intervals for medians,
+  Wilson intervals for rates, and nearest-rank 90th percentiles.
+- **Export Audit Report** (Command Center toolbar): a printable HTML record of source identity,
+  mapping, populations, exclusions by reason, denominators and intervals. It contains no source rows.
+
+`ed_flow/audit_report.py` builds the export; `tests/test_insights.py` covers the layer.
+
+### UI audit fixes on this branch
+
+A browser audit (every page at 1440, 820 and 390 px, axe accessibility checks, each dropdown opened)
+led to `assets/refinements.css` and small markup changes:
+
+- Command Center dropdown menus and the calendar were clipped by their panel; they now open fully, in the dark theme.
+- The replay controls share one typeface, size and 42 px height.
+- No readable text is below 11 px.
+- Cursors state behaviour: pointer on anything that activates, text on editable fields, help on
+  definition marks, not-allowed when disabled. Read-only charts no longer show a pointer.
+- The `(i)` marks are real definition tooltips, reachable by keyboard.
+- Data Quality lists only reviewable sheets, so README and Data_Dictionary are no longer offered as source tables.
+- The page declares its language, and dropdown and date inputs carry their label as an accessible name.
+- Horizontal overflow on tablet (Data input) and phone (Methodology) is gone.
+
+Known and not fixable here: Dash's dropdown component emits one ARIA role-nesting warning (`aria-required-parent`).
